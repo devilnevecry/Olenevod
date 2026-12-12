@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="Тайга — оленина с доставкой по России">
+  <rect width="1200" height="320" fill="#0B0B0C"/>
+  <g stroke="#9B2D3A" stroke-width="7" fill="none" stroke-linecap="round">
+    <path d="M140 250c0-80 8-140 40-200"/>
+    <path d="M140 190c-28-12-46-30-56-58"/>
+    <path d="M180 50C164 22 162-6 170-34"/>
+    <path d="M220 250c0-80-8-140-40-200"/>
+    <path d="M220 190c28-12 46-30 56-58"/>
+    <path d="M180 50c16-28 18-56 10-84"/>
+    <path d="M180 250V30"/>
+  </g>
+  <text x="340" y="150" font-family="Inter, system-ui, sans-serif" font-size="72" font-weight="700" fill="#FFFFFF">Тайга</text>
+  <text x="342" y="205" font-family="Inter, system-ui, sans-serif" font-size="30" fill="#FFFFFF" opacity="0.75">Оленина с доставкой по России</text>
+  <text x="342" y="250" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#FFFFFF" opacity="0.55">Стейки · фарш · деликатесы · КБЖУ на каждый товар</text>
+</svg>
