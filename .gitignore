@@ -10,3 +10,4 @@ playwright-report
 apps/web/public/uploads/*
 !apps/web/public/uploads/.gitkeep
 .DS_Store
+*.tsbuildinfo
