@@ -1,0 +1,436 @@
+import {
+  CATEGORIES, DELIVERY_ZONES, ORDER_STATUS_LABELS, Store,
+  deliveryPrice, formatPrice, normalizePhone, validatePromo,
+  type Order, type Product
+} from "@venison/core";
+
+export interface BotButton { text: string; callback_data?: string; url?: string; }
+export interface BotContextLike {
+  fromId: number;
+  reply(text: string, buttons?: BotButton[][]): Promise<void>;
+  edit?(text: string, buttons?: BotButton[][]): Promise<void>;
+  answerCallback?(text?: string): Promise<void>;
+}
+
+export interface BotSession {
+  cart: Map<string, number>;
+  step: "idle" | "await_phone" | "await_address" | "await_name";
+  pendingName?: string;
+  pendingPhone?: string;
+  pendingAddress?: string;
+  pendingZoneId?: string;
+  pendingCheckout?: { zoneId: string; payment: string };
+}
+
+export class BotHandlers {
+  sessions = new Map<number, BotSession>();
+  private seenCallbacks = new Set<string>();
+
+  constructor(
+    public store: Store,
+    private opts: {
+      adminIds?: number[];
+      siteUrl?: string;
+      notifyAdmin?: (text: string) => Promise<void>;
+      promos?: Array<{ code: string; type: "PERCENT" | "FIXED" | "FREESHIP"; value: number; minOrderRub?: number; active: boolean; expiresAt?: string }>;
+      freeShippingFromRub?: number;
+    } = {}
+  ) {}
+
+  private session(ctx: BotContextLike): BotSession {
+    let s = this.sessions.get(ctx.fromId);
+    if (!s) {
+      s = { cart: new Map(), step: "idle" };
+      this.sessions.set(ctx.fromId, s);
+    }
+    return s;
+  }
+
+  isStaff(ctx: BotContextLike): boolean {
+    return (this.opts.adminIds ?? []).includes(ctx.fromId);
+  }
+
+  async handleStart(ctx: BotContextLike, payload?: string): Promise<void> {
+    if (payload && payload.startsWith("login_")) {
+      const token = payload.slice("login_".length);
+      const entry = this.store.confirmLoginCodeByToken(token, String(ctx.fromId));
+      if (entry) {
+        await ctx.reply("Вход на сайт подтверждён. Теперь в кабинете будет доступна история ваших заказов.");
+        return;
+      }
+      await ctx.reply("Код входа недействителен или уже использован. Создайте новый код на сайте.");
+      return;
+    }
+    await ctx.reply(
+      "Здравствуйте! Это «Тайга» — оленина с доставкой по России.\nВыберите раздел ниже: каталог, корзина или ваши заказы.",
+      [
+        [{ text: "Каталог", callback_data: "cat:root" }],
+        [{ text: "Корзина", callback_data: "cart" }, { text: "Мои заказы", callback_data: "myorders" }],
+        ...(this.isStaff(ctx) ? [[{ text: "Панель персонала", callback_data: "staff" }]] : [])
+      ]
+    );
+  }
+
+  async showCategories(ctx: BotContextLike): Promise<void> {
+    const buttons: BotButton[][] = CATEGORIES.map((c) => [{
+      text: c.name,
+      callback_data: `cat:${c.slug}`
+    }]);
+    buttons.push([{ text: "Все товары", callback_data: "cat:all" }, { text: "Корзина", callback_data: "cart" }]);
+    await this.send(ctx, "Категории товаров:", buttons);
+  }
+
+  private productListText(products: Product[]): string {
+    return products.map((p) => {
+      const min = Math.min(...p.variants.map((v) => v.priceRub));
+      return `• ${p.name} — от ${formatPrice(min)}`;
+    }).join("\n");
+  }
+
+  async showCategory(ctx: BotContextLike, slug: string): Promise<void> {
+    const products = slug === "all" || slug === "root"
+      ? this.store.products
+      : this.store.products.filter((p) => p.categorySlug === slug);
+    if (slug === "root") return this.showCategories(ctx);
+    const cat = CATEGORIES.find((c) => c.slug === slug);
+    const buttons: BotButton[][] = products.slice(0, 20).map((p) => [{
+      text: `${p.name} — от ${formatPrice(Math.min(...p.variants.map((v) => v.priceRub)))}`,
+      callback_data: `prod:${p.slug}`
+    }]);
+    buttons.push([{ text: "К категориям", callback_data: "cat:root" }, { text: "Корзина", callback_data: "cart" }]);
+    await this.send(ctx, `${cat?.name ?? "Каталог"}:\n${this.productListText(products.slice(0, 20))}`, buttons);
+  }
+
+  async showProduct(ctx: BotContextLike, slug: string): Promise<void> {
+    const product = this.store.products.find((p) => p.slug === slug);
+    if (!product) {
+      await this.send(ctx, "Товар не найден, возможно он временно скрыт на сайте.", [[{ text: "К каталогу", callback_data: "cat:root" }]]);
+      return;
+    }
+    const buttons: BotButton[][] = product.variants.map((v) => {
+      const avail = v.onHand - v.reserved;
+      return [{
+        text: avail > 0 ? `${v.label} — ${formatPrice(v.priceRub)} (осталось ${avail})` : `${v.label} — нет в наличии`,
+        callback_data: avail > 0 ? `add:${v.id}` : `wait:${v.id}`
+      }];
+    });
+    buttons.push(
+      [{ text: "Корзина", callback_data: "cart" }, { text: "К категориям", callback_data: "cat:root" }]
+    );
+    await this.send(
+      ctx,
+      `${product.name}\n${product.shortDescription}\nКБЖУ на 100 г: ${product.kcalPer100g} ккал, белок ${product.proteinPer100g} г, жир ${product.fatPer100g} г.\nСостав: ${product.composition}. Хранение: ${product.storageTemp}, срок ${product.shelfLifeDays} дн.`,
+      buttons
+    );
+  }
+
+  async addToCart(ctx: BotContextLike, variantId: string): Promise<void> {
+    const variant = this.store.findVariant(variantId);
+    if (!variant) { await ctx.answerCallback?.("Товар не найден"); return; }
+    if (variant.onHand - variant.reserved <= 0) {
+      await ctx.answerCallback?.("Нет в наличии — нажали «Сообщить»?");
+      return;
+    }
+    const s = this.session(ctx);
+    s.cart.set(variantId, (s.cart.get(variantId) ?? 0) + 1);
+    await ctx.answerCallback?.("Добавлено в корзину");
+    await this.showCart(ctx);
+  }
+
+  async joinWaitlist(ctx: BotContextLike, variantId: string): Promise<void> {
+    const variant = this.store.findVariant(variantId);
+    if (!variant) return;
+    const product = this.store.products.find((p) => p.id === variant.productId);
+    this.store.addWaitlist(variantId, `tg:${ctx.fromId}`);
+    await ctx.answerCallback?.("Записали в лист ожидания");
+    await this.send(ctx, `Сообщим здесь, когда «${product?.name ?? "товар"}» (${variant.label}) снова появится на складе.`, [[{ text: "К каталогу", callback_data: "cat:root" }]]);
+  }
+
+  cartTotals(ctx: BotContextLike): { lines: Array<{ variantId: string; qty: number; name: string; label: string; unitPriceRub: number }>; subtotalRub: number } {
+    const s = this.session(ctx);
+    const lines: Array<{ variantId: string; qty: number; name: string; label: string; unitPriceRub: number }> = [];
+    let subtotalRub = 0;
+    for (const [variantId, qty] of s.cart) {
+      const variant = this.store.findVariant(variantId);
+      if (!variant) continue;
+      const product = this.store.products.find((p) => p.id === variant.productId);
+      lines.push({ variantId, qty, name: product?.name ?? variantId, label: variant.label, unitPriceRub: variant.priceRub });
+      subtotalRub += variant.priceRub * qty;
+    }
+    return { lines, subtotalRub };
+  }
+
+  async showCart(ctx: BotContextLike): Promise<void> {
+    const { lines, subtotalRub } = this.cartTotals(ctx);
+    if (lines.length === 0) {
+      await this.send(ctx, "Корзина пуста. Загляните в каталог.", [[{ text: "Каталог", callback_data: "cat:root" }]]);
+      return;
+    }
+    const text = lines.map((l) => `• ${l.name} (${l.label}) × ${l.qty} — ${formatPrice(l.qty * l.unitPriceRub)}`).join("\n") + `\nИтого товары: ${formatPrice(subtotalRub)}`;
+    await this.send(ctx, text, [
+      [{ text: "Оформить заказ", callback_data: "checkout" }],
+      [{ text: "Очистить корзину", callback_data: "clearcart" }, { text: "К каталогу", callback_data: "cat:root" }]
+    ]);
+  }
+
+  async startCheckout(ctx: BotContextLike): Promise<void> {
+    const { lines } = this.cartTotals(ctx);
+    if (lines.length === 0) {
+      await this.send(ctx, "Корзина пуста — сначала выберите товары.", [[{ text: "Каталог", callback_data: "cat:root" }]]);
+      return;
+    }
+    const s = this.session(ctx);
+    s.step = "await_name";
+    await ctx.reply("Оформление заказа. Как к вам обращаться? Напишите имя сообщением.");
+  }
+
+  /** Handle free-text messages during checkout / support relay. */
+  async handleText(ctx: BotContextLike, text: string): Promise<void> {
+    const s = this.session(ctx);
+    if (s.step === "await_name") {
+      s.pendingName = text.trim();
+      s.step = "await_phone";
+      await ctx.reply("Укажите телефон в формате +7 …");
+      return;
+    }
+    if (s.step === "await_phone") {
+      const phone = normalizePhone(text);
+      if (!phone) { await ctx.reply("Нужен российский номер в формате +7. Попробуйте ещё раз:"); return; }
+      s.pendingPhone = phone;
+      s.step = "await_address";
+      const buttons: BotButton[][] = DELIVERY_ZONES.map((z) => [{
+        text: `${z.name} — ${formatPrice(z.priceRub)}, ${z.etaMinDays}–${z.etaMaxDays} дн.`,
+        callback_data: `zone:${z.id}`
+      }]);
+      await ctx.reply("Выберите регион доставки:", buttons);
+      return;
+    }
+    if (s.step === "await_address") {
+      s.pendingAddress = text.trim();
+      await this.finishCheckout(ctx);
+      return;
+    }
+    // support relay: forward to admins when staff chat is configured
+    if (this.opts.notifyAdmin) {
+      await this.opts.notifyAdmin(`Сообщение поддержки от ${ctx.fromId}: ${text}`);
+      await ctx.reply("Передали сообщение менеджеру. Ответим здесь же.");
+      return;
+    }
+    await ctx.reply("Напишите /start, чтобы открыть каталог, или задайте вопрос — менеджер ответит.", [[{ text: "Каталог", callback_data: "cat:root" }]]);
+  }
+
+  async finishCheckout(ctx: BotContextLike, zoneId = "moscow", payment = "demo"): Promise<void> {
+    const s = this.session(ctx);
+    const zone = DELIVERY_ZONES.find((z) => z.id === zoneId) ?? DELIVERY_ZONES[0];
+    const { lines, subtotalRub } = this.cartTotals(ctx);
+    if (lines.length === 0 || !s.pendingName || !s.pendingPhone) {
+      await ctx.reply("Не хватает данных для заказа. Напишите /start и оформите заново.");
+      s.step = "idle";
+      return;
+    }
+    const address = s.pendingAddress ?? zone.name;
+    const promoFree = false;
+    const deliveryRub = payment === "pickup" ? 0 : deliveryPrice(zone, subtotalRub, this.opts.freeShippingFromRub ?? 7000, promoFree);
+    try {
+      const order = await this.store.createOrder({
+        lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty })),
+        subtotalRub,
+        discountRub: 0,
+        deliveryRub,
+        customerName: s.pendingName,
+        customerPhone: s.pendingPhone,
+        telegramId: String(ctx.fromId),
+        address: `${zone.name}, ${address}`,
+        deliveryZoneId: zone.id,
+        deliveryProvider: zone.id === "pickup" ? "pickup" : "zones",
+        paymentProvider: payment,
+        ttlMinutes: 30,
+        initialStatus: payment === "demo" ? "AWAITING_PAYMENT" : "NEW"
+      });
+      s.cart.clear();
+      s.step = "idle";
+      s.pendingName = s.pendingPhone = s.pendingAddress = undefined;
+      const site = this.opts.siteUrl ?? "";
+      await ctx.reply(
+        `Заказ ${order.number} создан на ${formatPrice(order.totalRub)}.\nОплатите его сейчас (демо) или дождитесь сообщения менеджера.`,
+        [
+          [{ text: "Оплатить (демо)", callback_data: `pay:${order.id}` }],
+          ...(site ? [[{ text: "Отследить на сайте", url: `${site.replace(/\/$/, "")}/track/${order.token}` }]] : [])
+        ]
+      );
+      await this.opts.notifyAdmin?.(`Новый заказ ${order.number} на ${formatPrice(order.totalRub)} от ${order.customerPhone}`);
+    } catch (e) {
+      await ctx.reply(`Не удалось оформить заказ: ${e instanceof Error ? e.message : "ошибка склада"}. Проверьте корзину и попробуйте ещё раз.`);
+    }
+  }
+
+  async payDemo(ctx: BotContextLike, orderId: string): Promise<void> {
+    const order = this.store.getOrderById(orderId);
+    if (!order) { await ctx.answerCallback?.("Заказ не найден"); return; }
+    try {
+      if (order.status === "AWAITING_PAYMENT" || order.status === "NEW") {
+        this.store.transitionOrder(order.id, "PAID", `bot:${ctx.fromId}`, "Оплата подтверждена в боте");
+      }
+      this.store.commitOrder(order.id, `bot:${ctx.fromId}`);
+      await ctx.answerCallback?.("Оплачено");
+      await ctx.reply(`Заказ ${order.number} оплачен. Сборку подтвердим отдельным сообщением.`);
+      await this.opts.notifyAdmin?.(`Заказ ${order.number} оплачен через бота`);
+    } catch (e) {
+      await ctx.answerCallback?.(e instanceof Error ? e.message : "Ошибка оплаты");
+    }
+  }
+
+  async showMyOrders(ctx: BotContextLike): Promise<void> {
+    const orders = this.store.orders.filter((o) => o.telegramId === String(ctx.fromId));
+    if (orders.length === 0) {
+      await this.send(ctx, "У вас пока нет заказов через бота.", [[{ text: "Каталог", callback_data: "cat:root" }]]);
+      return;
+    }
+    const buttons: BotButton[][] = orders.slice(-10).reverse().map((o) => [{
+      text: `${o.number} · ${ORDER_STATUS_LABELS[o.status]} · ${formatPrice(o.totalRub)}`,
+      callback_data: `order:${o.id}`
+    }]);
+    buttons.push([{ text: "Каталог", callback_data: "cat:root" }]);
+    await this.send(ctx, "Ваши заказы:", buttons);
+  }
+
+  async showOrder(ctx: BotContextLike, orderId: string): Promise<void> {
+    const order = this.store.orders.find((o) => o.id === orderId);
+    if (!order) { await this.send(ctx, "Заказ не найден.", [[{ text: "Мои заказы", callback_data: "myorders" }]]); return; }
+    const text = `Заказ ${order.number}\nСтатус: ${ORDER_STATUS_LABELS[order.status]}\n${order.lines.map((l) => `• ${l.productName} (${l.label}) × ${l.qty}`).join("\n")}\nИтого: ${formatPrice(order.totalRub)}`;
+    const buttons: BotButton[][] = [[{ text: "Повторить заказ", callback_data: `reorder:${order.id}` }]];
+    if (order.status === "AWAITING_PAYMENT") buttons.unshift([{ text: "Оплатить (демо)", callback_data: `pay:${order.id}` }]);
+    buttons.push([{ text: "Мои заказы", callback_data: "myorders" }]);
+    await this.send(ctx, text, buttons);
+  }
+
+  async reorder(ctx: BotContextLike, orderId: string): Promise<void> {
+    const order = this.store.orders.find((o) => o.id === orderId);
+    if (!order) { await ctx.answerCallback?.("Заказ не найден"); return; }
+    const s = this.session(ctx);
+    let added = 0;
+    const skipped: string[] = [];
+    for (const line of order.lines) {
+      const v = this.store.findVariant(line.variantId);
+      if (v && v.onHand - v.reserved > 0) {
+        s.cart.set(line.variantId, Math.min(v.onHand - v.reserved, (s.cart.get(line.variantId) ?? 0) + line.qty));
+        added++;
+      } else {
+        skipped.push(line.productName);
+      }
+    }
+    await ctx.answerCallback?.("Корзина обновлена");
+    await this.send(ctx, `Повторный заказ: добавлено позиций — ${added}.${skipped.length ? ` Недоступны: ${skipped.join(", ")}` : ""}`, [[{ text: "Корзина", callback_data: "cart" }]]);
+  }
+
+  // ---- staff mode ----
+  async showStaff(ctx: BotContextLike): Promise<void> {
+    if (!this.isStaff(ctx)) { await ctx.answerCallback?.("Только для персонала"); return; }
+    await this.send(ctx, "Панель персонала:", [
+      [{ text: "Заказы за сегодня", callback_data: "staff:today" }],
+      [{ text: "Остатки (≤3)", callback_data: "staff:stock" }],
+      [{ text: "Новые заказы", callback_data: "staff:new" }]
+    ]);
+  }
+
+  async staffToday(ctx: BotContextLike): Promise<void> {
+    if (!this.isStaff(ctx)) return;
+    const today = new Date().toDateString();
+    const orders = this.store.orders.filter((o) => new Date(o.createdAt).toDateString() === today);
+    const text = orders.length === 0
+      ? "Сегодня заказов пока нет."
+      : orders.map((o) => `${o.number} · ${ORDER_STATUS_LABELS[o.status]} · ${formatPrice(o.totalRub)}`).join("\n");
+    await this.send(ctx, `Заказы за сегодня (${orders.length}):\n${text}`, [[{ text: "Панель персонала", callback_data: "staff" }]]);
+  }
+
+  async staffStock(ctx: BotContextLike): Promise<void> {
+    if (!this.isStaff(ctx)) return;
+    const low = this.store.lowStockVariants(3);
+    const text = low.length === 0
+      ? "Склад в порядке: товаров с остатком ≤3 нет."
+      : low.map((v) => `${v.sku}: доступно ${v.onHand - v.reserved}`).join("\n");
+    await this.send(ctx, `Низкие остатки:\n${text}`, [[{ text: "Панель персонала", callback_data: "staff" }]]);
+  }
+
+  async staffNewOrders(ctx: BotContextLike): Promise<void> {
+    if (!this.isStaff(ctx)) return;
+    const orders = this.store.orders.filter((o) => o.status === "NEW" || o.status === "AWAITING_PAYMENT").slice(-10);
+    const buttons: BotButton[][] = orders.map((o) => [{
+      text: `${o.number} · ${ORDER_STATUS_LABELS[o.status]} · ${formatPrice(o.totalRub)}`,
+      callback_data: `staff:order:${o.id}`
+    }]);
+    buttons.push([{ text: "Панель персонала", callback_data: "staff" }]);
+    await this.send(ctx, orders.length ? "Активные заказы — нажмите, чтобы сменить статус:" : "Активных заказов нет.", buttons);
+  }
+
+  async staffOrderAdvance(ctx: BotContextLike, orderId: string): Promise<void> {
+    if (!this.isStaff(ctx)) { await ctx.answerCallback?.("Только для персонала"); return; }
+    const order = this.store.orders.find((o) => o.id === orderId);
+    if (!order) { await ctx.answerCallback?.("Заказ не найден"); return; }
+    const next: Record<string, string> = { NEW: "PACKING", AWAITING_PAYMENT: "PAID", PAID: "PACKING", PACKING: "SHIPPED", SHIPPED: "DELIVERED" };
+    const to = next[order.status];
+    if (!to) { await ctx.answerCallback?.("Дальше двигаться некуда"); return; }
+    try {
+      this.store.transitionOrder(order.id, to as Order["status"], `bot-staff:${ctx.fromId}`);
+      if (to === "PAID") this.store.commitOrder(order.id, `bot-staff:${ctx.fromId}`);
+      await ctx.answerCallback?.(`Статус: ${ORDER_STATUS_LABELS[to as Order["status"]]}`);
+      await this.staffNewOrders(ctx);
+    } catch (e) {
+      await ctx.answerCallback?.(e instanceof Error ? e.message : "Ошибка статуса");
+    }
+  }
+
+  async applyPromoText(ctx: BotContextLike, code: string): Promise<void> {
+    const { subtotalRub } = this.cartTotals(ctx);
+    const promos = this.opts.promos ?? [];
+    const result = validatePromo(code, promos, subtotalRub);
+    if (!result.ok) { await ctx.reply(result.reason ?? "Промокод не подошёл"); return; }
+    await ctx.reply(`Промокод применён: скидка ${formatPrice(result.discountRub)}${result.freeShipping ? ", доставка бесплатно" : ""}. Финальную сумму подтвердит сайт при оплате.`);
+  }
+
+  /** Central callback entry: idempotent (duplicate presses ignored), never throws to grammY. */
+  async handleCallback(ctx: BotContextLike, data: string): Promise<void> {
+    const key = `${ctx.fromId}:${data}`;
+    if (this.seenCallbacks.has(key)) { await ctx.answerCallback?.(""); return; }
+    this.seenCallbacks.add(key);
+    // allow repeated add-to-cart taps: remove dedup for add:
+    if (data.startsWith("add:")) this.seenCallbacks.delete(key);
+    try {
+      if (data === "cart") return this.showCart(ctx);
+      if (data === "clearcart") { this.session(ctx).cart.clear(); await ctx.answerCallback?.("Корзина очищена"); return this.showCart(ctx); }
+      if (data === "cat:root") return this.showCategories(ctx);
+      if (data.startsWith("cat:")) return this.showCategory(ctx, data.slice(4));
+      if (data.startsWith("prod:")) return this.showProduct(ctx, data.slice(5));
+      if (data.startsWith("add:")) return this.addToCart(ctx, data.slice(4));
+      if (data.startsWith("wait:")) return this.joinWaitlist(ctx, data.slice(5));
+      if (data === "checkout") return this.startCheckout(ctx);
+      if (data.startsWith("zone:")) {
+        const s = this.session(ctx);
+        if (s.step !== "await_phone" && !s.pendingPhone) { await ctx.reply("Сначала укажите имя и телефон."); return; }
+        s.pendingZoneId = data.slice(5);
+        s.step = "await_address";
+        await ctx.reply("Укажите адрес: город, улица, дом, квартира.");
+        return;
+      }
+      if (data.startsWith("pay:")) return this.payDemo(ctx, data.slice(4));
+      if (data === "myorders") return this.showMyOrders(ctx);
+      if (data.startsWith("order:")) return this.showOrder(ctx, data.slice(6));
+      if (data.startsWith("reorder:")) return this.reorder(ctx, data.slice(8));
+      if (data === "staff") return this.showStaff(ctx);
+      if (data === "staff:today") return this.staffToday(ctx);
+      if (data === "staff:stock") return this.staffStock(ctx);
+      if (data === "staff:new") return this.staffNewOrders(ctx);
+      if (data.startsWith("staff:order:")) return this.staffOrderAdvance(ctx, data.slice("staff:order:".length));
+      await ctx.answerCallback?.("Кнопка устарела — откройте /start");
+    } catch {
+      await ctx.answerCallback?.("Что-то устарело. Откройте /start заново.");
+    }
+  }
+
+  private async send(ctx: BotContextLike, text: string, buttons?: BotButton[][]): Promise<void> {
+    if (ctx.edit) {
+      try { await ctx.edit(text, buttons); return; } catch { /* fall through to reply */ }
+    }
+    await ctx.reply(text, buttons);
+  }
+}

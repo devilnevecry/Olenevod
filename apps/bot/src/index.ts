@@ -1,0 +1,108 @@
+import { Bot, webhookCallback } from "grammy";
+import { createServer } from "node:http";
+import { PROMO_CODES, Store, Notifier } from "@venison/core";
+import { BotHandlers, type BotContextLike } from "./handlers.js";
+
+const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
+const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID ?? "";
+const adminIds = (process.env.BOT_ADMIN_IDS ?? "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const webhookSecret = process.env.BOT_WEBHOOK_SECRET ?? "";
+const useWebhook = process.env.BOT_MODE === "webhook" && Boolean(webhookSecret);
+
+// In demo/prod the bot shares the same core Store semantics; production
+// deployments point Store at Postgres via packages/db (same contract).
+const store = new Store();
+const notifier = new Notifier(process.env as Record<string, string | undefined>);
+
+const handlers = new BotHandlers(store, {
+  adminIds,
+  siteUrl,
+  promos: PROMO_CODES,
+  notifyAdmin: adminChatId ? (text) => notifier.sendTelegram(adminChatId, text).then(() => undefined) : undefined
+});
+
+type GrammyCtx = {
+  from?: { id: number };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  reply: (...args: any[]) => Promise<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  editMessageText: (...args: any[]) => Promise<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  answerCallbackQuery: (...args: any[]) => Promise<any>;
+};
+
+function toCtx(ctx: GrammyCtx): BotContextLike {
+  return {
+    fromId: ctx.from?.id ?? 0,
+    reply: async (text, buttons) => {
+      await ctx.reply(text, buttons ? { reply_markup: { inline_keyboard: buttons } } : undefined);
+    },
+    edit: async (text, buttons) => {
+      await ctx.editMessageText(text, buttons ? { reply_markup: { inline_keyboard: buttons } } : undefined);
+    },
+    answerCallback: async (text) => { await ctx.answerCallbackQuery(text); }
+  };
+}
+
+async function main() {
+  if (!token) {
+    console.warn("[bot] TELEGRAM_BOT_TOKEN is empty — demo mode: bot logic loaded, polling skipped. Set a token to go live.");
+    console.warn("[bot] Handlers are covered by tests with a fake Bot API transport (apps/bot/tests).");
+    return;
+  }
+
+  const bot = new Bot(token);
+
+  // Throttle: at most 5 updates/sec/user (simple in-memory guard).
+  const lastSeen = new Map<number, number>();
+  bot.use(async (ctx, next) => {
+    const id = ctx.from?.id ?? 0;
+    const now = Date.now();
+    const last = lastSeen.get(id) ?? 0;
+    if (now - last < 200) return;
+    lastSeen.set(id, now);
+    await next();
+  });
+
+  bot.command("start", async (ctx) => {
+    const payload = (ctx.match ?? "").trim();
+    await handlers.handleStart(toCtx(ctx as GrammyCtx), payload || undefined);
+  });
+  bot.command("orders", async (ctx) => {
+    if (handlers.isStaff(toCtx(ctx as GrammyCtx))) await handlers.staffNewOrders(toCtx(ctx as GrammyCtx));
+    else await handlers.showMyOrders(toCtx(ctx as GrammyCtx));
+  });
+  bot.command("stock", async (ctx) => handlers.staffStock(toCtx(ctx as GrammyCtx)));
+  bot.command("today", async (ctx) => handlers.staffToday(toCtx(ctx as GrammyCtx)));
+  bot.on("callback_query:data", async (ctx) => {
+    await handlers.handleCallback(toCtx(ctx as GrammyCtx), ctx.callbackQuery.data);
+  });
+  bot.on("message:text", async (ctx) => {
+    await handlers.handleText(toCtx(ctx as GrammyCtx), ctx.message.text);
+  });
+  bot.catch((err) => console.error("[bot] error:", err.error));
+
+  if (useWebhook) {
+    const port = Number(process.env.BOT_WEBHOOK_PORT ?? 8443);
+    const handle = webhookCallback(bot, "http", { secretToken: webhookSecret });
+    const server = createServer((req, res) => {
+      if (req.url === "/health") { res.writeHead(200).end("ok"); return; }
+      void handle(req, res);
+    });
+    server.listen(port, () => console.log(`[bot] webhook listening on :${port}`));
+  } else {
+    console.log("[bot] polling mode");
+    await bot.start();
+  }
+
+  const shutdown = async () => {
+    console.log("[bot] shutting down");
+    try { await bot.stop(); } catch { /* ignore */ }
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
