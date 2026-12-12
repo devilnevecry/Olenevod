@@ -1,0 +1,261 @@
+// Venison Store — PostgreSQL schema (production / Docker).
+// Local zero-key demo runs against the in-memory store in @venison/core with
+// identical atomic-reservation semantics (see packages/db/src/index.ts).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+}
+
+enum OrderStatus {
+  NEW
+  AWAITING_PAYMENT
+  PAID
+  PACKING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum MovementType {
+  RECEIPT
+  SALE
+  RESERVE
+  RELEASE
+  WRITE_OFF
+  ADJUSTMENT
+  RETURN
+}
+
+model StaffUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String   @default("")
+  role         Role     @default(MANAGER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  slug        String    @unique
+  name        String
+  description String    @default("")
+  createdAt   DateTime  @default(now())
+  products    Product[]
+}
+
+model Product {
+  id               String    @id @default(cuid())
+  slug             String    @unique
+  name             String
+  shortDescription String    @default("")
+  description      String    @default("")
+  composition      String    @default("")
+  origin           String    @default("")
+  shelfLifeDays    Int       @default(180)
+  storageTemp      String    @default("−18 °C")
+  kcalPer100g      Float     @default(0)
+  proteinPer100g   Float     @default(0)
+  fatPer100g       Float     @default(0)
+  carbsPer100g     Float     @default(0)
+  popular          Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  categorySlug     String
+  category         Category  @relation(fields: [categorySlug], references: [slug], onDelete: Restrict)
+  variants         Variant[]
+
+  @@index([categorySlug])
+}
+
+model Variant {
+  id          String         @id @default(cuid())
+  productId   String
+  product     Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label       String
+  weightGrams Int
+  priceRub    Int
+  oldPriceRub Int?
+  sku         String         @unique
+  onHand      Int            @default(0)
+  reserved    Int            @default(0)
+  batch       String?
+  expiresAt   DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  movements   StockMovement[]
+
+  @@index([productId])
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  variantId String
+  variant   Variant      @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  type      MovementType
+  qty       Int
+  orderId   String?
+  reason    String?
+  batch     String?
+  createdAt DateTime     @default(now())
+
+  @@index([variantId])
+  @@index([createdAt])
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  number                String      @unique
+  token                 String      @unique
+  status                OrderStatus @default(NEW)
+  subtotalRub           Int
+  discountRub           Int         @default(0)
+  deliveryRub           Int         @default(0)
+  totalRub              Int
+  promoCode             String?
+  customerName          String
+  customerPhone         String
+  customerEmail         String?
+  telegramId            String?
+  address               String
+  deliveryZoneId        String
+  deliveryProvider      String
+  paymentProvider       String
+  paymentId             String?
+  comment               String?
+  trackingNumber        String?
+  reservationExpiresAt  DateTime?
+  reservedCommitted     Boolean     @default(false)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+  lines                 OrderLine[]
+  events                OrderEvent[]
+
+  @@index([status])
+  @@index([customerPhone])
+}
+
+model OrderLine {
+  id            String @id @default(cuid())
+  orderId       String
+  order         Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId     String
+  productName   String
+  label         String
+  qty           Int
+  unitPriceRub  Int
+}
+
+model OrderEvent {
+  id          String      @id @default(cuid())
+  orderId     String
+  order       Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor       String
+  action      String
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus?
+  meta        String?
+  createdAt   DateTime    @default(now())
+
+  @@index([orderId])
+}
+
+model PromoCode {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  type        String
+  value       Int      @default(0)
+  minOrderRub Int?
+  active      Boolean  @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+}
+
+model DeliveryZone {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  cityExample String  @default("")
+  priceRub    Int
+  freeFromRub Int     @default(0)
+  etaMinDays  Int
+  etaMaxDays  Int
+  coldChain   Boolean @default(true)
+}
+
+model Review {
+  id          String @id @default(cuid())
+  author      String
+  text        String
+  rating      Int
+  productSlug String?
+  createdAt   DateTime @default(now())
+}
+
+model FaqItem {
+  id       String @id @default(cuid())
+  question String
+  answer   String
+  sort     Int    @default(0)
+}
+
+model Page {
+  slug      String   @id
+  title     String
+  body      String
+  updatedAt DateTime @updatedAt
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String   @default("")
+  telegramId String?
+  createdAt DateTime @default(now())
+  addresses Address[]
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label      String   @default("")
+  value      String
+  createdAt  DateTime @default(now())
+}
+
+model LoginCode {
+  token     String   @id
+  code      String
+  telegramId String?
+  phone     String?
+  confirmed Boolean  @default(false)
+  createdAt DateTime @default(now())
+  expiresAt DateTime?
+}
+
+model WaitlistEntry {
+  id        String   @id @default(cuid())
+  variantId String
+  phone     String
+  notified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([variantId])
+}

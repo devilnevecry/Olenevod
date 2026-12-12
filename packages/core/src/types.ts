@@ -1,0 +1,131 @@
+export type OrderStatus =
+  | "NEW" | "AWAITING_PAYMENT" | "PAID" | "PACKING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED";
+
+export type MovementType = "RECEIPT" | "SALE" | "RESERVE" | "RELEASE" | "WRITE_OFF" | "ADJUSTMENT" | "RETURN";
+
+export interface Variant {
+  id: string;
+  productId: string;
+  label: string;
+  weightGrams: number;
+  priceRub: number;
+  oldPriceRub?: number;
+  sku: string;
+  onHand: number;
+  reserved: number;
+  batch?: string;
+  expiresAt?: string;
+}
+
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  categorySlug: string;
+  shortDescription: string;
+  description: string;
+  composition: string;
+  origin: string;
+  shelfLifeDays: number;
+  storageTemp: string;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  fatPer100g: number;
+  carbsPer100g: number;
+  popular?: boolean;
+  variants: Variant[];
+}
+
+export interface Category { slug: string; name: string; description: string; }
+
+export interface PromoCode {
+  code: string;
+  type: "PERCENT" | "FIXED" | "FREESHIP";
+  value: number;
+  minOrderRub?: number;
+  active: boolean;
+  expiresAt?: string;
+}
+
+export interface DeliveryZone {
+  id: string;
+  name: string;
+  cityExample: string;
+  priceRub: number;
+  freeFromRub: number;
+  etaMinDays: number;
+  etaMaxDays: number;
+  coldChain: boolean;
+}
+
+export interface Review { id: string; author: string; text: string; rating: number; productSlug?: string; }
+export interface FaqItem { id: string; question: string; answer: string; }
+
+export interface StockMovement {
+  id: string;
+  variantId: string;
+  type: MovementType;
+  qty: number;
+  orderId?: string;
+  reason?: string;
+  batch?: string;
+  createdAt: string;
+}
+
+export interface OrderEvent {
+  id: string;
+  orderId: string;
+  actor: string;
+  action: string;
+  fromStatus?: OrderStatus;
+  toStatus?: OrderStatus;
+  meta?: string;
+  createdAt: string;
+}
+
+export interface OrderLine { variantId: string; productName: string; label: string; qty: number; unitPriceRub: number; }
+
+export interface Order {
+  id: string;
+  token: string;
+  number: string;
+  status: OrderStatus;
+  lines: OrderLine[];
+  subtotalRub: number;
+  discountRub: number;
+  deliveryRub: number;
+  totalRub: number;
+  promoCode?: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  telegramId?: string;
+  address: string;
+  deliveryZoneId: string;
+  deliveryProvider: string;
+  paymentProvider: string;
+  paymentId?: string;
+  comment?: string;
+  trackingNumber?: string;
+  reservationExpiresAt?: string;
+  reservedCommitted: boolean;
+  createdAt: string;
+  events: OrderEvent[];
+}
+
+export interface WaitlistEntry { id: string; variantId: string; phone: string; notified: boolean; createdAt: string; }
+export interface LoginCode { token: string; code: string; telegramId?: string; phone?: string; confirmed: boolean; createdAt: string; }
+
+export interface Settings {
+  brand: string;
+  legalName: string;
+  inn: string;
+  ogrn: string;
+  address: string;
+  phone: string;
+  email: string;
+  freeShippingFromRub: number;
+  reservationTtlMinutes: number;
+  lowStockThreshold: number;
+  yandexMetrikaId: string;
+}

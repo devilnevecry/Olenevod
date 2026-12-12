@@ -1,0 +1,348 @@
+import { randomUUID } from "node:crypto";
+import type {
+  LoginCode, Order, OrderEvent, OrderStatus, Product, StockMovement, Variant, WaitlistEntry
+} from "./types.js";
+import { assertTransition } from "./state-machine.js";
+import { PRODUCTS } from "./seed-data.js";
+
+export interface CreateOrderLineInput { variantId: string; qty: number; }
+export interface CreateOrderInput {
+  lines: CreateOrderLineInput[];
+  subtotalRub: number;
+  discountRub: number;
+  deliveryRub: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string;
+  telegramId?: string;
+  address: string;
+  deliveryZoneId: string;
+  deliveryProvider: string;
+  paymentProvider: string;
+  promoCode?: string;
+  comment?: string;
+  ttlMinutes: number;
+  initialStatus?: OrderStatus;
+}
+
+function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) as T; }
+
+/**
+ * In-memory store with atomic reservation semantics.
+ * The critical reservation section is fully synchronous (and additionally
+ * serialised per-variant by a promise queue), mirroring the SQL contract:
+ *   UPDATE product_variant SET reserved = reserved + :qty
+ *   WHERE id = :id AND on_hand - reserved >= :qty
+ * Production (Postgres/Prisma) uses the same conditional update inside a
+ * transaction — see packages/db/src/index.ts.
+ */
+export class Store {
+  products: Product[];
+  orders: Order[] = [];
+  movements: StockMovement[] = [];
+  waitlist: WaitlistEntry[] = [];
+  loginCodes: LoginCode[] = [];
+  private queues = new Map<string, Promise<unknown>>();
+
+  constructor(seedProducts: Product[] = PRODUCTS) {
+    this.products = clone(seedProducts);
+  }
+
+  private enqueue<T>(key: string, fn: () => T): Promise<T> {
+    const prev = this.queues.get(key) ?? Promise.resolve();
+    const run = prev.then(() => fn());
+    this.queues.set(key, run.then(() => undefined, () => undefined));
+    return run;
+  }
+
+  findVariant(variantId: string): Variant | undefined {
+    for (const p of this.products) {
+      const v = p.variants.find((x) => x.id === variantId);
+      if (v) return v;
+    }
+    return undefined;
+  }
+
+  findVariantBySku(sku: string): Variant | undefined {
+    for (const p of this.products) {
+      const v = p.variants.find((x) => x.sku === sku);
+      if (v) return v;
+    }
+    return undefined;
+  }
+
+  available(variantId: string): number {
+    const v = this.findVariant(variantId);
+    return v ? v.onHand - v.reserved : 0;
+  }
+
+  private logMovement(m: Omit<StockMovement, "id" | "createdAt">): void {
+    this.movements.push({ id: randomUUID(), createdAt: new Date().toISOString(), ...m });
+  }
+
+  private addEvent(order: Order, actor: string, action: string, toStatus?: OrderStatus): void {
+    const ev: OrderEvent = {
+      id: randomUUID(), orderId: order.id, actor, action,
+      fromStatus: undefined, toStatus, createdAt: new Date().toISOString()
+    };
+    order.events.push(ev);
+  }
+
+  /** Atomic conditional reservation across all lines: either all lines reserve or none does. */
+  async createOrder(input: CreateOrderInput): Promise<Order> {
+    // Serialise per first variant to keep behaviour deterministic under concurrency;
+    // the check-and-set itself is synchronous, so no interleaving can oversell.
+    const keys = input.lines.map((l) => l.variantId).sort().join(",");
+    return this.enqueue(keys || "order", () => this.createOrderSync(input));
+  }
+
+  private createOrderSync(input: CreateOrderInput): Order {
+    if (input.lines.length === 0) throw new Error("Заказ пуст");
+    // Validate all lines first (no partial reservation).
+    const resolved: { variant: Variant; qty: number }[] = [];
+    const need = new Map<string, number>();
+    for (const line of input.lines) {
+      if (!Number.isInteger(line.qty) || line.qty <= 0) throw new Error("Некорректное количество товара");
+      need.set(line.variantId, (need.get(line.variantId) ?? 0) + line.qty);
+    }
+    for (const [variantId, qty] of need) {
+      const variant = this.findVariant(variantId);
+      if (!variant) throw new Error(`Товар не найден: ${variantId}`);
+      if (variant.onHand - variant.reserved < qty) {
+        throw new Error(`Недостаточно товара на складе: ${variant.sku}`);
+      }
+      resolved.push({ variant, qty });
+    }
+    // Conditional update phase.
+    for (const { variant, qty } of resolved) {
+      variant.reserved += qty;
+      this.logMovement({ variantId: variant.id, type: "RESERVE", qty, batch: variant.batch });
+    }
+    const productById = new Map(this.products.map((p) => [p.id, p]));
+    const lines = resolved.map(({ variant, qty }) => ({
+      variantId: variant.id,
+      productName: productById.get(variant.productId)?.name ?? variant.productId,
+      label: variant.label,
+      qty,
+      unitPriceRub: variant.priceRub
+    }));
+    const totalRub = input.subtotalRub - input.discountRub + input.deliveryRub;
+    const order: Order = {
+      id: randomUUID(),
+      token: randomUUID().replace(/-/g, ""),
+      number: "TG-" + String(this.orders.length + 1).padStart(6, "0"),
+      status: input.initialStatus ?? "NEW",
+      lines,
+      subtotalRub: input.subtotalRub,
+      discountRub: input.discountRub,
+      deliveryRub: input.deliveryRub,
+      totalRub,
+      promoCode: input.promoCode,
+      customerName: input.customerName,
+      customerPhone: input.customerPhone,
+      customerEmail: input.customerEmail,
+      telegramId: input.telegramId,
+      address: input.address,
+      deliveryZoneId: input.deliveryZoneId,
+      deliveryProvider: input.deliveryProvider,
+      paymentProvider: input.paymentProvider,
+      comment: input.comment,
+      reservationExpiresAt: new Date(Date.now() + input.ttlMinutes * 60000).toISOString(),
+      reservedCommitted: false,
+      createdAt: new Date().toISOString(),
+      events: []
+    };
+    this.orders.push(order);
+    for (const { variant, qty } of resolved) {
+      const m = this.movements.find((x) => x.type === "RESERVE" && x.variantId === variant.id && x.qty === qty);
+      if (m) m.orderId = order.id;
+    }
+    this.addEvent(order, "system", "Заказ создан, товар зарезервирован", order.status);
+    return clone(order);
+  }
+
+  getOrderByToken(token: string): Order | undefined {
+    const o = this.orders.find((x) => x.token === token);
+    return o ? clone(o) : undefined;
+  }
+
+  getOrderById(id: string): Order | undefined {
+    const o = this.orders.find((x) => x.id === id);
+    return o ? clone(o) : undefined;
+  }
+
+  transitionOrder(orderId: string, to: OrderStatus, actor: string, meta?: string): Order {
+    const order = this.orders.find((x) => x.id === orderId);
+    if (!order) throw new Error("Заказ не найден");
+    const from = order.status;
+    assertTransition(from, to);
+    order.status = to;
+    const ev: OrderEvent = {
+      id: randomUUID(), orderId: order.id, actor,
+      action: meta ?? `Статус изменён: ${from} -> ${to}`,
+      fromStatus: from, toStatus: to, createdAt: new Date().toISOString()
+    };
+    order.events.push(ev);
+    return clone(order);
+  }
+
+  /** Commit reservation after payment / COD confirmation: onHand -= qty, reserved -= qty. */
+  commitOrder(orderId: string, actor = "system"): Order {
+    const order = this.orders.find((x) => x.id === orderId);
+    if (!order) throw new Error("Заказ не найден");
+    if (order.reservedCommitted) return clone(order);
+    for (const line of order.lines) {
+      const v = this.findVariant(line.variantId);
+      if (!v) continue;
+      v.onHand = Math.max(0, v.onHand - line.qty);
+      v.reserved = Math.max(0, v.reserved - line.qty);
+      this.logMovement({ variantId: v.id, type: "SALE", qty: line.qty, orderId: order.id, batch: v.batch });
+    }
+    order.reservedCommitted = true;
+    order.reservationExpiresAt = undefined;
+    this.addEvent(order, actor, "Резерв подтверждён (продажа)");
+    return clone(order);
+  }
+
+  releaseOrder(orderId: string, actor = "system", reason = "Отмена"): Order {
+    const order = this.orders.find((x) => x.id === orderId);
+    if (!order) throw new Error("Заказ не найден");
+    if (order.reservedCommitted) return clone(order);
+    for (const line of order.lines) {
+      const v = this.findVariant(line.variantId);
+      if (!v) continue;
+      v.reserved = Math.max(0, v.reserved - line.qty);
+      this.logMovement({ variantId: v.id, type: "RELEASE", qty: line.qty, orderId: order.id, reason, batch: v.batch });
+    }
+    order.reservedCommitted = true; // reservation no longer active
+    order.reservationExpiresAt = undefined;
+    this.addEvent(order, actor, `Резерв освобождён (${reason})`);
+    return clone(order);
+  }
+
+  /** Expire unpaid reservations past TTL. Returns affected order ids. */
+  expireReservations(now = new Date()): string[] {
+    const affected: string[] = [];
+    for (const order of [...this.orders]) {
+      if (order.reservedCommitted || !order.reservationExpiresAt) continue;
+      if (["PAID", "PACKING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"].includes(order.status)) continue;
+      if (new Date(order.reservationExpiresAt) <= now) {
+        this.releaseOrder(order.id, "worker", "Истёк срок резерва");
+        if (order.status === "NEW" || order.status === "AWAITING_PAYMENT") {
+          try { this.transitionOrder(order.id, "CANCELLED", "worker", "Отменён: не оплачен в срок"); } catch { /* already terminal */ }
+        }
+        affected.push(order.id);
+      }
+    }
+    return affected;
+  }
+
+  // ---- fast stock operations (admin) ----
+  receipt(variantId: string, qty: number, batch?: string): Variant {
+    const v = this.mustVariant(variantId);
+    if (qty <= 0) throw new Error("Количество должно быть положительным");
+    v.onHand += qty;
+    if (batch) v.batch = batch;
+    this.logMovement({ variantId, type: "RECEIPT", qty, batch });
+    this.notifyWaitlist(variantId);
+    return clone(v);
+  }
+
+  writeOff(variantId: string, qty: number, reason = "Списание"): Variant {
+    const v = this.mustVariant(variantId);
+    if (qty <= 0 || qty > v.onHand - v.reserved) throw new Error("Нельзя списать больше свободного остатка");
+    v.onHand -= qty;
+    this.logMovement({ variantId, type: "WRITE_OFF", qty, reason, batch: v.batch });
+    return clone(v);
+  }
+
+  adjust(variantId: string, delta: number, reason = "Корректировка"): Variant {
+    const v = this.mustVariant(variantId);
+    const next = v.onHand + delta;
+    if (next < v.reserved) throw new Error("Остаток не может быть меньше зарезервированного");
+    v.onHand = next;
+    this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason, batch: v.batch });
+    if (delta > 0) this.notifyWaitlist(variantId);
+    return clone(v);
+  }
+
+  setCount(variantId: string, countedOnHand: number): Variant {
+    const v = this.mustVariant(variantId);
+    if (countedOnHand < v.reserved) throw new Error("Фактический остаток меньше зарезервированного");
+    const delta = countedOnHand - v.onHand;
+    v.onHand = countedOnHand;
+    this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason: "Инвентаризация", batch: v.batch });
+    if (delta > 0) this.notifyWaitlist(variantId);
+    return clone(v);
+  }
+
+  returnStock(variantId: string, qty: number, reason = "Возврат"): Variant {
+    const v = this.mustVariant(variantId);
+    v.onHand += qty;
+    this.logMovement({ variantId, type: "RETURN", qty, reason, batch: v.batch });
+    this.notifyWaitlist(variantId);
+    return clone(v);
+  }
+
+  private mustVariant(variantId: string): Variant {
+    const v = this.findVariant(variantId);
+    if (!v) throw new Error(`Вариант не найден: ${variantId}`);
+    return v;
+  }
+
+  addWaitlist(variantId: string, phone: string): WaitlistEntry {
+    this.mustVariant(variantId);
+    const entry: WaitlistEntry = { id: randomUUID(), variantId, phone, notified: false, createdAt: new Date().toISOString() };
+    this.waitlist.push(entry);
+    return clone(entry);
+  }
+
+  /** Returns pending waitlist phones for a variant and marks them notified. */
+  notifyWaitlist(variantId: string): string[] {
+    const phones: string[] = [];
+    for (const w of this.waitlist) {
+      if (w.variantId === variantId && !w.notified) { w.notified = true; phones.push(w.phone); }
+    }
+    return phones;
+  }
+
+  createLoginCode(): LoginCode {
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const entry: LoginCode = { token: randomUUID().replace(/-/g, ""), code, confirmed: false, createdAt: new Date().toISOString() };
+    this.loginCodes.push(entry);
+    return clone(entry);
+  }
+
+  confirmLoginCodeByCode(code: string, telegramId?: string): LoginCode | undefined {
+    const entry = this.loginCodes.find((c) => c.code === code && !c.confirmed);
+    if (!entry) return undefined;
+    entry.confirmed = true;
+    entry.telegramId = telegramId;
+    return clone(entry);
+  }
+
+  confirmLoginCodeByToken(token: string, telegramId?: string): LoginCode | undefined {
+    const entry = this.loginCodes.find((c) => c.token === token && !c.confirmed);
+    if (!entry) return undefined;
+    entry.confirmed = true;
+    entry.telegramId = telegramId;
+    return clone(entry);
+  }
+
+  getLoginCode(token: string): LoginCode | undefined {
+    const e = this.loginCodes.find((c) => c.token === token);
+    return e ? clone(e) : undefined;
+  }
+
+  lowStockVariants(threshold: number): Variant[] {
+    const out: Variant[] = [];
+    for (const p of this.products) for (const v of p.variants) {
+      if (v.onHand - v.reserved <= threshold) out.push(clone(v));
+    }
+    return out;
+  }
+}
+
+export function createSeededStore(): Store {
+  return new Store();
+}

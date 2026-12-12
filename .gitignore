@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+.env
+.env.local
+*.log
+coverage
+test-results
+playwright-report
+apps/web/public/uploads/*
+!apps/web/public/uploads/.gitkeep
+.DS_Store

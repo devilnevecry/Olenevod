@@ -1,0 +1,69 @@
+{
+  "name": "@venison/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./pricing": {
+      "types": "./dist/pricing.d.ts",
+      "import": "./dist/pricing.js",
+      "default": "./dist/pricing.js"
+    },
+    "./seed-data": {
+      "types": "./dist/seed-data.d.ts",
+      "import": "./dist/seed-data.js",
+      "default": "./dist/seed-data.js"
+    },
+    "./state-machine": {
+      "types": "./dist/state-machine.d.ts",
+      "import": "./dist/state-machine.js",
+      "default": "./dist/state-machine.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js",
+      "default": "./dist/types.js"
+    },
+    "./csv": {
+      "types": "./dist/csv.d.ts",
+      "import": "./dist/csv.js",
+      "default": "./dist/csv.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run tests"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "vitest": "3.2.4",
+    "@types/node": "22.18.0"
+  },
+  "typesVersions": {
+    "*": {
+      "pricing": [
+        "./dist/pricing.d.ts"
+      ],
+      "seed-data": [
+        "./dist/seed-data.d.ts"
+      ],
+      "state-machine": [
+        "./dist/state-machine.d.ts"
+      ],
+      "types": [
+        "./dist/types.d.ts"
+      ],
+      "csv": [
+        "./dist/csv.d.ts"
+      ]
+    }
+  }
+}
