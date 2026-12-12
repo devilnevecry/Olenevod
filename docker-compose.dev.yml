@@ -1,0 +1,13 @@
+services:
+  db:
+    ports:
+      - "5432:5432"
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    environment:
+      NODE_ENV: development
+      DEV_CONFIRM_ENABLED: "true"
+    ports:
+      - "3000:3000"
