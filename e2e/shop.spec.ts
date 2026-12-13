@@ -32,9 +32,13 @@ test("product -> cart -> checkout -> tracking (demo order)", async ({ page }) =>
   await page.getByRole("button", { name: /Оформить/ }).click();
 
   await page.waitForURL(/\/checkout\/success\?token=/);
+  // Demo payment is confirmed on the success page (no admin needed).
+  await page.getByRole("button", { name: /Подтвердить демо-оплату/ }).click();
+  await expect(page.getByText(/Демо-оплата подтверждена/)).toBeVisible();
   await page.getByRole("link", { name: /Отследить заказ/ }).click();
   await page.waitForURL(/\/track\//);
   await expect(page.getByRole("heading", { name: /Заказ TG-/ })).toBeVisible();
+  await expect(page.getByText(/Статус: Оплачен/)).toBeVisible();
 });
 
 test("out-of-stock waitlist form", async ({ page }) => {
@@ -61,6 +65,17 @@ test("account: phone code + dev confirm shows order history section", async ({ p
   await expect(page.getByText(/Подтвердить без Telegram/)).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: /Подтвердить без Telegram/ }).click();
   await expect(page.getByText(/Вход выполнен/)).toBeVisible({ timeout: 15000 });
+  // Reorder from history really fills the cart (order from the previous test).
+  const reorderBtn = page.getByRole("button", { name: /Повторить заказ/ }).first();
+  if (await reorderBtn.count()) {
+    await reorderBtn.click();
+    await expect(page.getByText(/В корзину добавлено позиций/)).toBeVisible({ timeout: 15000 });
+    const cartQty = await page.evaluate(() => {
+      const raw = localStorage.getItem("taiga_cart_v1") ?? "[]";
+      return (JSON.parse(raw) as Array<{ qty: number }>).reduce((s, i) => s + i.qty, 0);
+    });
+    expect(cartQty).toBeGreaterThan(0);
+  }
 });
 
 test("responsive: no horizontal overflow at key widths", async ({ page }) => {

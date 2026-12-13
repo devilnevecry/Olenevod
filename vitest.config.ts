@@ -4,7 +4,8 @@ export default defineConfig({
     include: [
       "packages/core/tests/**/*.test.ts",
       "apps/bot/tests/**/*.test.ts",
-      "apps/worker/tests/**/*.test.ts"
+      "apps/worker/tests/**/*.test.ts",
+      "apps/web/tests/**/*.test.ts"
     ],
     environment: "node"
   }
