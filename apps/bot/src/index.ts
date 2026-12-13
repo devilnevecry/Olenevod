@@ -16,9 +16,17 @@ const store = new Store();
 const notifier = new Notifier(process.env as Record<string, string | undefined>);
 
 const reservationTtl = Number(process.env.RESERVATION_TTL_MINUTES ?? 30);
+const paymentMode: "demo" | "yookassa" =
+  process.env.PAYMENT_MODE === "yookassa" || (process.env.YOOKASSA_SHOP_ID && process.env.YOOKASSA_SECRET_KEY)
+    ? "yookassa"
+    : "demo";
 const handlers = new BotHandlers(store, {
   adminIds,
   siteUrl,
+  paymentMode,
+  yookassaEnv: process.env as Record<string, string | undefined>,
+  shippingBoxRub: Number(process.env.SHIPPING_BOX_RUB ?? 350) || 350,
+  shippingPerKgRub: Number(process.env.SHIPPING_PER_KG_RUB ?? 90) || 90,
   reservationTtlMinutes: Number.isFinite(reservationTtl) && reservationTtl > 0 ? reservationTtl : 30,
   promos: PROMO_CODES,
   notifyAdmin: adminChatId ? (text) => notifier.sendTelegram(adminChatId, text).then(() => undefined) : undefined
@@ -32,6 +40,8 @@ type GrammyCtx = {
   editMessageText: (...args: any[]) => Promise<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   answerCallbackQuery: (...args: any[]) => Promise<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  replyWithPhoto: (...args: any[]) => Promise<any>;
 };
 
 function toCtx(ctx: GrammyCtx): BotContextLike {
@@ -43,7 +53,22 @@ function toCtx(ctx: GrammyCtx): BotContextLike {
     edit: async (text, buttons) => {
       await ctx.editMessageText(text, buttons ? { reply_markup: { inline_keyboard: buttons } } : undefined);
     },
-    answerCallback: async (text) => { await ctx.answerCallbackQuery(text); }
+    answerCallback: async (text) => { await ctx.answerCallbackQuery(text); },
+    sendPhoto: async (photo, caption, buttons) => {
+      await ctx.replyWithPhoto(Buffer.from(photo), {
+        caption,
+        reply_markup: buttons ? { inline_keyboard: buttons } : undefined
+      });
+    },
+    requestContact: async (prompt) => {
+      await ctx.reply(prompt, {
+        reply_markup: {
+          keyboard: [[{ text: "Отправить мой номер телефона", request_contact: true }]],
+          one_time_keyboard: true,
+          resize_keyboard: true
+        }
+      });
+    }
   };
 }
 
@@ -85,6 +110,9 @@ async function main() {
   });
   bot.on("callback_query:data", async (ctx) => {
     await handlers.handleCallback(toCtx(ctx as GrammyCtx), ctx.callbackQuery.data);
+  });
+  bot.on("message:contact", async (ctx) => {
+    await handlers.handleContact(toCtx(ctx as GrammyCtx), ctx.message.contact.phone_number);
   });
   bot.on("message:text", async (ctx) => {
     await handlers.handleText(toCtx(ctx as GrammyCtx), ctx.message.text);

@@ -4,11 +4,15 @@ import { BotHandlers, type BotContextLike } from "../src/handlers.js";
 
 class FakeCtx implements BotContextLike {
   replies: Array<{ text: string; buttons?: unknown }> = [];
+  photos: Array<{ caption: string; bytes: number }> = [];
+  contactPrompts: string[] = [];
   answers: string[] = [];
   constructor(public fromId: number) {}
   async reply(text: string, buttons?: unknown) { this.replies.push({ text, buttons }); }
   async edit(text: string, buttons?: unknown) { this.replies.push({ text, buttons }); }
   async answerCallback(text = "") { this.answers.push(text); }
+  async sendPhoto(photo: Buffer, caption: string) { this.photos.push({ caption, bytes: photo.length }); }
+  async requestContact(prompt: string) { this.contactPrompts.push(prompt); }
   lastText() { return this.replies[this.replies.length - 1]?.text ?? ""; }
 }
 
@@ -41,7 +45,7 @@ describe("bot shopping flow", () => {
     await handlers.handleCallback(ctx, "cat:root");
     await handlers.handleCallback(ctx, "cat:steaks");
     await handlers.handleCallback(ctx, "prod:steak-medalion");
-    expect(ctx.lastText()).toContain("КБЖУ");
+    expect((ctx.photos.at(-1)?.caption ?? ctx.lastText())).toContain("КБЖУ");
 
     const variant = store.products[0].variants[0];
     await handlers.handleCallback(ctx, `add:${variant.id}`);
@@ -60,6 +64,41 @@ describe("bot shopping flow", () => {
     await handlers.handleCallback(ctx, `pay:${order.id}`);
     expect(store.getOrderById(order.id)?.status).toBe("PAID");
     expect(store.findVariant(variant.id)!.reserved).toBe(0);
+  });
+
+  it("product card sends a photo with price, KBJU and live stock", async () => {
+    const { handlers } = setup();
+    const ctx = new FakeCtx(31);
+    await handlers.handleCallback(ctx, "prod:steak-medalion");
+    expect(ctx.photos.length).toBeGreaterThan(0);
+    expect(ctx.photos[0].bytes).toBeGreaterThan(1000);
+    expect(ctx.photos[0].caption).toContain("КБЖУ на 100 г");
+    expect(ctx.photos[0].caption).toContain("В наличии:");
+  });
+
+  it("quantity stepper: + twice then addqty adds 3 clamped to stock", async () => {
+    const { store, handlers } = setup();
+    const ctx = new FakeCtx(32);
+    await handlers.handleCallback(ctx, "prod:steak-medalion");
+    await handlers.handleCallback(ctx, "qty:+");
+    await handlers.handleCallback(ctx, "qty:+");
+    const variant = store.products[0].variants[0];
+    await handlers.handleCallback(ctx, `addqty:${variant.id}`);
+    expect(handlers.cartTotals(ctx).lines[0]?.qty).toBe(3);
+  });
+
+  it("checkout asks for contact via request_contact and accepts it", async () => {
+    const { store, handlers } = setup();
+    const ctx = new FakeCtx(33);
+    await handlers.handleCallback(ctx, "prod:steak-medalion");
+    const variant = store.products[0].variants[0];
+    await handlers.handleCallback(ctx, `add:${variant.id}`);
+    await handlers.handleCallback(ctx, "checkout");
+    await handlers.handleText(ctx, "Иван");
+    expect(ctx.contactPrompts.length).toBeGreaterThan(0);
+    await handlers.handleContact(ctx, "+7 (900) 123-45-67");
+    expect(ctx.lastText()).toContain("Выберите регион доставки");
+    expect(store.orders.length).toBe(0);
   });
 
   it("stale/unknown callbacks never crash", async () => {
@@ -91,13 +130,14 @@ describe("bot shopping flow", () => {
     const store = new Store();
     const handlers = new BotHandlers(store, { dedupTtlMs: 30 });
     const ctx = new FakeCtx(11);
+    const total = () => ctx.replies.length + ctx.photos.length;
     await handlers.handleCallback(ctx, "cat:steaks");
-    const afterFirst = ctx.replies.length;
+    const afterFirst = total();
     await handlers.handleCallback(ctx, "cat:steaks"); // double-tap inside TTL: ignored
-    expect(ctx.replies.length).toBe(afterFirst);
+    expect(total()).toBe(afterFirst);
     await new Promise((r) => setTimeout(r, 45));
     await handlers.handleCallback(ctx, "cat:steaks"); // after TTL: works again
-    expect(ctx.replies.length).toBe(afterFirst + 1);
+    expect(total()).toBe(afterFirst + 1);
   });
 
   it("double-tap pay: within TTL is ignored and commits exactly once", async () => {

@@ -1,6 +1,6 @@
 import {
   CATEGORIES, DELIVERY_ZONES, ORDER_STATUS_LABELS, Store,
-  deliveryPrice, formatPrice, normalizePhone, validatePromo,
+  calcColdChainShipping, deliveryPrice, formatPrice, normalizePhone, validatePromo, YooKassaPaymentProvider,
   type Order, type Product
 } from "@venison/core";
 
@@ -10,16 +10,25 @@ export interface BotContextLike {
   reply(text: string, buttons?: BotButton[][]): Promise<void>;
   edit?(text: string, buttons?: BotButton[][]): Promise<void>;
   answerCallback?(text?: string): Promise<void>;
+  sendPhoto?(photo: Buffer, caption: string, buttons?: BotButton[][]): Promise<void>;
+  requestContact?(prompt: string): Promise<void>;
 }
 
 export interface BotSession {
   cart: Map<string, number>;
+  qtyStep: number;
+  currentSlug?: string;
   step: "idle" | "await_phone" | "await_address" | "await_name";
   pendingName?: string;
   pendingPhone?: string;
   pendingAddress?: string;
   pendingZoneId?: string;
   pendingCheckout?: { zoneId: string; payment: string };
+}
+
+
+function sanitizeBotText(raw: string): string {
+  return raw.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/<[^>]*>/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 500);
 }
 
 export class BotHandlers {
@@ -35,6 +44,10 @@ export class BotHandlers {
       notifyAdmin?: (text: string) => Promise<void>;
       dedupTtlMs?: number;
       reservationTtlMinutes?: number;
+      paymentMode?: "demo" | "yookassa";
+      yookassaEnv?: Record<string, string | undefined>;
+      shippingBoxRub?: number;
+      shippingPerKgRub?: number;
       promos?: Array<{ code: string; type: "PERCENT" | "FIXED" | "FREESHIP"; value: number; minOrderRub?: number; active: boolean; expiresAt?: string }>;
       freeShippingFromRub?: number;
     } = {}
@@ -43,7 +56,7 @@ export class BotHandlers {
   private session(ctx: BotContextLike): BotSession {
     let s = this.sessions.get(ctx.fromId);
     if (!s) {
-      s = { cart: new Map(), step: "idle" };
+      s = { cart: new Map(), step: "idle", qtyStep: 1 };
       this.sessions.set(ctx.fromId, s);
     }
     return s;
@@ -69,6 +82,7 @@ export class BotHandlers {
       [
         [{ text: "Каталог", callback_data: "cat:root" }],
         [{ text: "Корзина", callback_data: "cart" }, { text: "Мои заказы", callback_data: "myorders" }],
+        [{ text: "Для ресторанов (HoReCa)", callback_data: "horeca" }],
         ...(this.isStaff(ctx) ? [[{ text: "Панель персонала", callback_data: "staff" }]] : [])
       ]
     );
@@ -101,7 +115,15 @@ export class BotHandlers {
       callback_data: `prod:${p.slug}`
     }]);
     buttons.push([{ text: "К категориям", callback_data: "cat:root" }, { text: "Корзина", callback_data: "cart" }]);
-    await this.send(ctx, `${cat?.name ?? "Каталог"}:\n${this.productListText(products.slice(0, 20))}`, buttons);
+    const text = `${cat?.name ?? "Каталог"}:\n${this.productListText(products.slice(0, 20))}`;
+    if (ctx.sendPhoto) {
+      try {
+        const { categoryBannerPng } = await import("./productImage.js");
+        await ctx.sendPhoto(await categoryBannerPng(slug, cat?.name ?? "Каталог"), text, buttons);
+        return;
+      } catch { /* fall through to text */ }
+    }
+    await this.send(ctx, text, buttons);
   }
 
   async showProduct(ctx: BotContextLike, slug: string): Promise<void> {
@@ -110,21 +132,52 @@ export class BotHandlers {
       await this.send(ctx, "Товар не найден, возможно он временно скрыт на сайте.", [[{ text: "К каталогу", callback_data: "cat:root" }]]);
       return;
     }
+    const s = this.session(ctx);
+    s.currentSlug = slug;
+    if (!Number.isFinite(s.qtyStep) || s.qtyStep < 1) s.qtyStep = 1;
+    const stockLines = product.variants.map((v) => {
+      const avail = Math.max(0, v.onHand - v.reserved);
+      return `${v.label} — ${formatPrice(v.priceRub)} · В наличии: ${avail} шт.`;
+    });
     const buttons: BotButton[][] = product.variants.map((v) => {
-      const avail = v.onHand - v.reserved;
+      const avail = Math.max(0, v.onHand - v.reserved);
       return [{
         text: avail > 0 ? `${v.label} — ${formatPrice(v.priceRub)} (осталось ${avail})` : `${v.label} — нет в наличии`,
-        callback_data: avail > 0 ? `add:${v.id}` : `wait:${v.id}`
+        callback_data: avail > 0 ? `addqty:${v.id}` : `wait:${v.id}`
       }];
     });
+    buttons.push([
+      { text: "−", callback_data: "qty:-" },
+      { text: `${s.qtyStep} шт.`, callback_data: "qty:0" },
+      { text: "+", callback_data: "qty:+" }
+    ]);
     buttons.push(
       [{ text: "Корзина", callback_data: "cart" }, { text: "К категориям", callback_data: "cat:root" }]
     );
-    await this.send(
-      ctx,
-      `${product.name}\n${product.shortDescription}\nКБЖУ на 100 г: ${product.kcalPer100g} ккал, белок ${product.proteinPer100g} г, жир ${product.fatPer100g} г.\nСостав: ${product.composition}. Хранение: ${product.storageTemp}, срок ${product.shelfLifeDays} дн.`,
-      buttons
-    );
+    const caption = `${product.name}\n${product.shortDescription}\n${stockLines.join("\n")}\nКБЖУ на 100 г: ${product.kcalPer100g} ккал, белок ${product.proteinPer100g} г, жир ${product.fatPer100g} г.\nСостав: ${product.composition}. Хранение: ${product.storageTemp}, срок ${product.shelfLifeDays} дн.`;
+    if (ctx.sendPhoto) {
+      try {
+        const { productPhotoPng } = await import("./productImage.js");
+        await ctx.sendPhoto(await productPhotoPng(product.slug, product.name), caption, buttons);
+        return;
+      } catch { /* fall through to text */ }
+    }
+    await this.send(ctx, caption, buttons);
+  }
+
+  async addQtyToCart(ctx: BotContextLike, variantId: string): Promise<void> {
+    const variant = this.store.findVariant(variantId);
+    if (!variant) { await ctx.answerCallback?.("Товар не найден"); return; }
+    const avail = Math.max(0, variant.onHand - variant.reserved);
+    const s = this.session(ctx);
+    const wanted = Math.min(99, Math.max(1, s.qtyStep || 1));
+    const already = s.cart.get(variantId) ?? 0;
+    const room = avail - already;
+    if (room <= 0) { await ctx.answerCallback?.(`Максимум в наличии: ${avail} шт.`); return; }
+    const addedQty = Math.min(wanted, room);
+    s.cart.set(variantId, already + addedQty);
+    await ctx.answerCallback?.(addedQty < wanted ? `Добавлено ${addedQty} шт. (максимум в наличии: ${avail} шт.)` : `Добавлено ${addedQty} шт.`);
+    await this.showCart(ctx);
   }
 
   async addToCart(ctx: BotContextLike, variantId: string): Promise<void> {
@@ -191,25 +244,21 @@ export class BotHandlers {
   async handleText(ctx: BotContextLike, text: string): Promise<void> {
     const s = this.session(ctx);
     if (s.step === "await_name") {
-      s.pendingName = text.trim();
+      s.pendingName = sanitizeBotText(text);
       s.step = "await_phone";
-      await ctx.reply("Укажите телефон в формате +7 …");
+      if (ctx.requestContact) {
+        await ctx.requestContact("Нажмите кнопку ниже, чтобы отправить номер, или напишите телефон в формате +7 …");
+      } else {
+        await ctx.reply("Укажите телефон в формате +7 …");
+      }
       return;
     }
     if (s.step === "await_phone") {
-      const phone = normalizePhone(text);
-      if (!phone) { await ctx.reply("Нужен российский номер в формате +7. Попробуйте ещё раз:"); return; }
-      s.pendingPhone = phone;
-      s.step = "await_address";
-      const buttons: BotButton[][] = DELIVERY_ZONES.map((z) => [{
-        text: `${z.name} — ${formatPrice(z.priceRub)}, ${z.etaMinDays}–${z.etaMaxDays} дн.`,
-        callback_data: `zone:${z.id}`
-      }]);
-      await ctx.reply("Выберите регион доставки:", buttons);
+      await this.acceptPhone(ctx, text);
       return;
     }
     if (s.step === "await_address") {
-      s.pendingAddress = text.trim();
+      s.pendingAddress = sanitizeBotText(text);
       await this.finishCheckout(ctx);
       return;
     }
@@ -222,6 +271,33 @@ export class BotHandlers {
     await ctx.reply("Напишите /start, чтобы открыть каталог, или задайте вопрос — менеджер ответит.", [[{ text: "Каталог", callback_data: "cat:root" }]]);
   }
 
+
+  async acceptPhone(ctx: BotContextLike, rawPhone: string): Promise<void> {
+    const s = this.session(ctx);
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      await ctx.reply("Нужен российский номер в формате +7 (9XX или 8XX), например +7 (900) 123-45-67. Попробуйте ещё раз:");
+      return;
+    }
+    s.pendingPhone = phone;
+    s.step = "await_address";
+    const buttons: BotButton[][] = DELIVERY_ZONES.map((z) => [{
+      text: `${z.name} — ${formatPrice(z.priceRub)}, ${z.etaMinDays}–${z.etaMaxDays} дн.`,
+      callback_data: `zone:${z.id}`
+    }]);
+    await ctx.reply("Выберите регион доставки:", buttons);
+  }
+
+  /** Telegram reply_keyboard contact (request_contact button). */
+  async handleContact(ctx: BotContextLike, phoneNumber: string): Promise<void> {
+    const s = this.session(ctx);
+    if (s.step !== "await_phone") {
+      await ctx.reply("Напишите /start, чтобы оформить заказ.\n\n", [[{ text: "Каталог", callback_data: "cat:root" }]]);
+      return;
+    }
+    await this.acceptPhone(ctx, phoneNumber);
+  }
+
   async finishCheckout(ctx: BotContextLike, zoneId = "moscow", payment = "demo"): Promise<void> {
     const s = this.session(ctx);
     const zone = DELIVERY_ZONES.find((z) => z.id === zoneId) ?? DELIVERY_ZONES[0];
@@ -232,8 +308,20 @@ export class BotHandlers {
       return;
     }
     const address = s.pendingAddress ?? zone.name;
-    const promoFree = false;
-    const deliveryRub = payment === "pickup" ? 0 : deliveryPrice(zone, subtotalRub, this.opts.freeShippingFromRub ?? 7000, promoFree);
+    const totalWeightGrams = lines.reduce((sum, l) => {
+      const v = this.store.findVariant(l.variantId);
+      return sum + (v ? v.weightGrams * l.qty : 500 * l.qty);
+    }, 0);
+    const cityName = zone.cityExample.split(",")[0].trim();
+    const quote = calcColdChainShipping({
+      cityName,
+      weightGrams: totalWeightGrams,
+      subtotalRub,
+      freeFromRub: this.opts.freeShippingFromRub ?? 7000,
+      boxRub: this.opts.shippingBoxRub,
+      perKgRub: this.opts.shippingPerKgRub
+    });
+    const deliveryRub = zone.id === "pickup" ? 0 : quote.priceRub;
     try {
       const order = await this.store.createOrder({
         lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty })),
@@ -270,6 +358,22 @@ export class BotHandlers {
   async payDemo(ctx: BotContextLike, orderId: string): Promise<void> {
     const order = this.store.getOrderById(orderId);
     if (!order) { await ctx.answerCallback?.("Заказ не найден"); return; }
+    if (this.opts.paymentMode === "yookassa") {
+      const provider = new YooKassaPaymentProvider(this.opts.yookassaEnv ?? {});
+      const payment = await provider.createPayment({
+        orderId: order.id,
+        amountRub: order.totalRub,
+        description: `Заказ ${order.number} — Оленевод`,
+        returnUrl: this.opts.siteUrl ? `${this.opts.siteUrl.replace(/\/$/, "")}/track/${order.token}` : undefined,
+        idempotenceKey: order.id
+      });
+      await ctx.answerCallback?.("Откройте оплату");
+      await ctx.reply(
+        `Заказ ${order.number} на ${formatPrice(order.totalRub)}. Оплатите картой, по СБП, SberPay или T-Pay через ЮKassa:`,
+        payment.confirmationUrl ? [[{ text: "Оплатить в ЮKassa", url: payment.confirmationUrl }]] : undefined
+      );
+      return;
+    }
     try {
       if (order.status === "AWAITING_PAYMENT" || order.status === "NEW") {
         this.store.transitionOrder(order.id, "PAID", `bot:${ctx.fromId}`, "Оплата подтверждена в боте");
@@ -403,7 +507,7 @@ export class BotHandlers {
     // add: is exempt (users legitimately tap it repeatedly to add units);
     // dangerous pay:/staff:order: stay idempotent within the window, and
     // the store itself guards double-commit regardless.
-    if (lastSeen !== undefined && nowMs - lastSeen < ttlMs && !data.startsWith("add:")) {
+    if (lastSeen !== undefined && nowMs - lastSeen < ttlMs && !data.startsWith("add:") && !data.startsWith("qty:")) {
       await ctx.answerCallback?.("");
       return;
     }
@@ -419,6 +523,23 @@ export class BotHandlers {
       if (data === "cat:root") return this.showCategories(ctx);
       if (data.startsWith("cat:")) return this.showCategory(ctx, data.slice(4));
       if (data.startsWith("prod:")) return this.showProduct(ctx, data.slice(5));
+      if (data.startsWith("qty:")) {
+        const s = this.session(ctx);
+        if (data === "qty:+") s.qtyStep = Math.min(99, (s.qtyStep || 1) + 1);
+        if (data === "qty:-") s.qtyStep = Math.max(1, (s.qtyStep || 1) - 1);
+        await ctx.answerCallback?.(`${s.qtyStep} шт.`);
+        if (s.currentSlug) return this.showProduct(ctx, s.currentSlug);
+        return;
+      }
+      if (data.startsWith("addqty:")) return this.addQtyToCart(ctx, data.slice(7));
+      if (data === "horeca") {
+        const site = (this.opts.siteUrl ?? "").replace(/\/$/, "");
+        await ctx.reply(
+          "Для ресторанов и HoReCa: опт от 15 кг (скидки −12% / −18% / −25%), ВСД ФГИС «Меркурий», договор и УПД. Заявка и счёт — на сайте:",
+          site ? [[{ text: "Страница HoReCa", url: `${site}/horeca` }]] : undefined
+        );
+        return;
+      }
       if (data.startsWith("add:")) return this.addToCart(ctx, data.slice(4));
       if (data.startsWith("wait:")) return this.joinWaitlist(ctx, data.slice(5));
       if (data === "checkout") return this.startCheckout(ctx);
