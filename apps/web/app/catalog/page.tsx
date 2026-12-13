@@ -22,8 +22,8 @@ export default async function CatalogPage({
     const q = sp.q.toLowerCase();
     products = products.filter((p) => `${p.name} ${p.shortDescription} ${p.composition}`.toLowerCase().includes(q));
   }
-  const maxPrice = sp.maxPrice ? Number(sp.maxPrice) : undefined;
-  if (maxPrice) products = products.filter((p) => Math.min(...p.variants.map((v) => v.priceRub)) <= maxPrice);
+  const maxPrice = sp.maxPrice !== undefined && sp.maxPrice !== "" ? Number(sp.maxPrice) : undefined;
+  if (maxPrice !== undefined && !Number.isNaN(maxPrice)) products = products.filter((p) => Math.min(...p.variants.map((v) => v.priceRub)) <= maxPrice);
   if (sp.inStock) products = products.filter((p) => p.variants.some((v) => v.onHand - v.reserved > 0));
 
   switch (sp.sort) {

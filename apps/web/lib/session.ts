@@ -36,7 +36,13 @@ export async function checkCsrf(req: Request): Promise<boolean> {
   const cookieCsrf = jar.get(CSRF_COOKIE)?.value;
   const headerCsrf = req.headers.get("x-csrf-token");
   if (!cookieCsrf || !headerCsrf) return false;
-  return safeEqual(cookieCsrf, headerCsrf);
+  if (!safeEqual(cookieCsrf, headerCsrf)) return false;
+  // Bind CSRF to the server-side session: the token must be the one issued
+  // at login for this session (not any double-submit value a client invents).
+  const sessionToken = jar.get(SESSION_COOKIE)?.value;
+  if (!sessionToken) return false;
+  const stored = getState().sessions.get(`csrf:${sessionToken}`);
+  return Boolean(stored && safeEqual(stored.token, headerCsrf));
 }
 
 export async function requireRole(...roles: Array<"OWNER" | "MANAGER">): Promise<Session> {

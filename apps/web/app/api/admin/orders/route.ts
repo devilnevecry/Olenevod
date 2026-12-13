@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import type { OrderStatus } from "@venison/core";
 import { getStore, addAudit } from "@/lib/store";
+import { notifyAdmin, orderAlertText } from "@/lib/notify";
 import { requireAdmin, unauthorized } from "../guard";
 
 const schema = z.object({
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
       order = store.transitionOrder(orderId, toStatus as OrderStatus, session.email);
     }
     addAudit(session.email, "Заказ обновлён", `${order.number} -> ${order.status}`);
+    if (commit || toStatus === "PAID") void notifyAdmin(orderAlertText("paid", order));
     return NextResponse.json({ ok: true, order: store.getOrderById(orderId) });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : "Ошибка обновления заказа" }, { status: 400 });

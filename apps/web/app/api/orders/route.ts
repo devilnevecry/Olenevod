@@ -4,6 +4,8 @@ import {
   DELIVERY_ZONES, deliveryPrice, normalizePhone, paymentProviderByName, validatePromo
 } from "@venison/core";
 import { getSettings, getState, getStore, PROMO_CODES, rateAllow } from "@/lib/store";
+import { getClientIp } from "@/lib/client-ip";
+import { notifyAdmin, orderAlertText } from "@/lib/notify";
 
 const schema = z.object({
   lines: z.array(z.object({ variantId: z.string().min(1), qty: z.number().int().min(1).max(99) })).min(1),
@@ -19,7 +21,7 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const ip = req.headers.get("x-forwarded-for") ?? "local";
+  const ip = getClientIp(req);
   if (!rateAllow(getState().checkoutAttempts, ip, 10, 60000)) {
     return NextResponse.json({ error: "Слишком много попыток. Подождите минуту." }, { status: 429 });
   }
@@ -83,6 +85,9 @@ export async function POST(req: Request) {
 
     const stored = store.orders.find((o) => o.id === order.id);
     if (stored) stored.paymentId = payment.paymentId;
+
+    // Admin alert (best-effort; demo payment stays unpaid until confirmed).
+    void notifyAdmin(orderAlertText("created", order));
 
     return NextResponse.json({
       ok: true,

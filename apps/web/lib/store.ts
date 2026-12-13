@@ -17,6 +17,10 @@ interface ServerState {
   audit: AuditEntry[];
   loginAttempts: Map<string, number[]>;
   checkoutAttempts: Map<string, number[]>;
+  promoAttempts: Map<string, number[]>;
+  waitlistAttempts: Map<string, number[]>;
+  webhookAttempts: Map<string, number[]>;
+  demoPayAttempts: Map<string, number[]>;
   loginCodesPhone: Map<string, string>;
   customerAddresses: Map<string, string[]>;
 }
@@ -30,7 +34,14 @@ function seedState(): ServerState {
   const ownerPassword = process.env.ADMIN_PASSWORD ?? "change-me-please-123";
   return {
     store: createSeededStore(),
-    settings: { ...DEFAULT_SETTINGS },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      // RESERVATION_TTL_MINUTES env seeds the default; /admin can override later.
+      reservationTtlMinutes: (() => {
+        const fromEnv = Number(process.env.RESERVATION_TTL_MINUTES ?? "");
+        return Number.isFinite(fromEnv) && fromEnv > 0 ? Math.trunc(fromEnv) : DEFAULT_SETTINGS.reservationTtlMinutes;
+      })()
+    },
     admins: [
       { email: ownerEmail, name: "Владелец", role: "OWNER", passwordHash: hashPassword(ownerPassword) },
       { email: "manager@taiga.local", name: "Менеджер", role: "MANAGER", passwordHash: hashPassword("manager-change-me-123") }
@@ -39,6 +50,10 @@ function seedState(): ServerState {
     audit: [],
     loginAttempts: new Map(),
     checkoutAttempts: new Map(),
+    promoAttempts: new Map(),
+    waitlistAttempts: new Map(),
+    webhookAttempts: new Map(),
+    demoPayAttempts: new Map(),
     loginCodesPhone: new Map(),
     customerAddresses: new Map()
   };

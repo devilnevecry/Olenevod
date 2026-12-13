@@ -26,11 +26,16 @@ export async function POST(req: Request) {
   const store = getStore();
   try {
     const rows = parseStockCsv(parsed.data.csv);
-    let updated = 0;
-    for (const row of rows) {
+    // Atomic: validate EVERY row before applying anything.
+    const resolved = rows.map((row) => {
       const variant = store.findVariantBySku(row.sku);
       if (!variant) throw new Error(`Артикул не найден: ${row.sku}`);
-      store.setCount(variant.id, row.onHand);
+      if (row.onHand < variant.reserved) throw new Error(`Остаток по ${row.sku} меньше зарезервированного`);
+      return { variant, onHand: row.onHand };
+    });
+    let updated = 0;
+    for (const { variant, onHand } of resolved) {
+      store.setCount(variant.id, onHand);
       updated++;
     }
     addAudit(session.email, "Импорт склада из CSV", `Строк: ${updated}`);

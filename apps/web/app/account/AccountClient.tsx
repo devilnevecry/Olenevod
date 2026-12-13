@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Send, KeyRound, RefreshCcw } from "lucide-react";
 import { formatPrice, normalizePhone } from "@venison/core/pricing";
+import { useCart } from "@/lib/cart";
 import { ORDER_STATUS_LABELS } from "@venison/core/state-machine";
 import type { Order } from "@venison/core/types";
 
 interface LoginStatus { confirmed: boolean; orders: Order[]; phone?: string; }
 
 export function AccountClient({ botUsername }: { botUsername: string }) {
+  const { add } = useCart();
   const [phone, setPhone] = useState("");
   const [token, setToken] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
@@ -69,15 +71,37 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
 
   async function reorder(order: Order) {
     setReorderMsg(null);
+    const skipped: string[] = [];
+    let added = 0;
     for (const line of order.lines) {
-      const res = await fetch("/api/orders/last-price", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ variantId: line.variantId })
-      });
-      if (!res.ok) { setReorderMsg("Часть товаров больше не продаётся. Откройте каталог и соберите заказ заново."); return; }
+      try {
+        const res = await fetch("/api/orders/last-price", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ variantId: line.variantId })
+        });
+        if (!res.ok) { skipped.push(line.productName); continue; }
+        const data = (await res.json()) as { variantId: string; sku: string; label: string; priceRub: number; productSlug?: string };
+        add({
+          variantId: data.variantId,
+          productSlug: data.productSlug ?? "",
+          productName: line.productName,
+          label: data.label,
+          sku: data.sku,
+          unitPriceRub: data.priceRub
+        }, line.qty);
+        added++;
+      } catch {
+        skipped.push(line.productName);
+      }
     }
-    setReorderMsg("Для повторного заказа откройте карточки товаров из истории ниже и добавьте нужное в корзину — цены актуальны на сегодня.");
+    if (added === 0) {
+      setReorderMsg(`Ничего не добавлено: недоступны — ${skipped.join(", ")}.`);
+    } else if (skipped.length > 0) {
+      setReorderMsg(`В корзину добавлено позиций: ${added}. Недоступны сейчас: ${skipped.join(", ")}. Откройте корзину кнопкой сверху.`);
+    } else {
+      setReorderMsg(`В корзину добавлено позиций: ${added} с актуальными ценами. Откройте корзину кнопкой сверху, чтобы оформить.`);
+    }
   }
 
   const deepLink = token ? `https://t.me/${botUsername}?start=login_${token}` : null;

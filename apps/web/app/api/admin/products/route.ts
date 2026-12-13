@@ -67,9 +67,12 @@ export async function POST(req: Request) {
     variants: [{
       id: variantId, productId, label: "500 г", weightGrams: 500,
       priceRub: parsed.data.priceRub, sku: parsed.data.sku,
-      onHand: parsed.data.onHand, reserved: 0
+      onHand: 0, reserved: 0
     }]
   });
+  if (parsed.data.onHand > 0) {
+    store.receipt(variantId, parsed.data.onHand, "Начальный остаток");
+  }
   addAudit(session.email, "Товар создан", parsed.data.slug);
   return NextResponse.json({ ok: true, productId }, { status: 201 });
 }

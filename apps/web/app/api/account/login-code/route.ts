@@ -12,7 +12,10 @@ export async function POST(req: Request) {
   if (!phone) return NextResponse.json({ error: "Телефон должен быть в формате +7" }, { status: 400 });
   const entry = getStore().createLoginCode();
   getState().loginCodesPhone.set(entry.token, phone);
-  // Demo: code is returned for local testing; in production it is delivered
-  // only inside the Telegram bot via the login_<token> deep link.
-  return NextResponse.json({ token: entry.token, code: entry.code, phone });
+  // The one-time code is delivered only inside the Telegram bot via the
+  // login_<token> deep link. It is echoed to the client ONLY for local
+  // demo/testing (non-production NODE_ENV or explicit DEV_CONFIRM opt-in);
+  // a production deployment must never leak it in the API response.
+  const showCode = process.env.NODE_ENV !== "production" || process.env.DEV_CONFIRM_ENABLED === "true";
+  return NextResponse.json({ token: entry.token, phone, ...(showCode ? { code: entry.code } : {}) });
 }

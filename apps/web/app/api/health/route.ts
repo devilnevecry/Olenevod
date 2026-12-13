@@ -1,13 +1,6 @@
 import { NextResponse } from "next/server";
-import { getStore } from "@/lib/store";
 
+/** Public healthcheck: intentionally minimal (no counters). */
 export async function GET() {
-  const store = getStore();
-  return NextResponse.json({
-    ok: true,
-    service: "web",
-    products: store.products.length,
-    orders: store.orders.length,
-    time: new Date().toISOString()
-  });
+  return NextResponse.json({ ok: true, service: "web" });
 }

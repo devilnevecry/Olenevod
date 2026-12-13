@@ -114,7 +114,7 @@ export interface Order {
 }
 
 export interface WaitlistEntry { id: string; variantId: string; phone: string; notified: boolean; createdAt: string; }
-export interface LoginCode { token: string; code: string; telegramId?: string; phone?: string; confirmed: boolean; createdAt: string; }
+export interface LoginCode { token: string; code: string; telegramId?: string; phone?: string; confirmed: boolean; createdAt: string; expiresAt?: string; }
 
 export interface Settings {
   brand: string;

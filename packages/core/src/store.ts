@@ -306,15 +306,24 @@ export class Store {
     return phones;
   }
 
-  createLoginCode(): LoginCode {
+  createLoginCode(ttlMinutes = 10): LoginCode {
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    const entry: LoginCode = { token: randomUUID().replace(/-/g, ""), code, confirmed: false, createdAt: new Date().toISOString() };
+    const now = new Date();
+    const entry: LoginCode = {
+      token: randomUUID().replace(/-/g, ""), code, confirmed: false,
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + ttlMinutes * 60000).toISOString()
+    };
     this.loginCodes.push(entry);
     return clone(entry);
   }
 
+  private loginCodeExpired(entry: LoginCode): boolean {
+    return Boolean(entry.expiresAt && new Date(entry.expiresAt).getTime() <= Date.now());
+  }
+
   confirmLoginCodeByCode(code: string, telegramId?: string): LoginCode | undefined {
-    const entry = this.loginCodes.find((c) => c.code === code && !c.confirmed);
+    const entry = this.loginCodes.find((c) => c.code === code && !c.confirmed && !this.loginCodeExpired(c));
     if (!entry) return undefined;
     entry.confirmed = true;
     entry.telegramId = telegramId;
@@ -322,7 +331,7 @@ export class Store {
   }
 
   confirmLoginCodeByToken(token: string, telegramId?: string): LoginCode | undefined {
-    const entry = this.loginCodes.find((c) => c.token === token && !c.confirmed);
+    const entry = this.loginCodes.find((c) => c.token === token && !c.confirmed && !this.loginCodeExpired(c));
     if (!entry) return undefined;
     entry.confirmed = true;
     entry.telegramId = telegramId;

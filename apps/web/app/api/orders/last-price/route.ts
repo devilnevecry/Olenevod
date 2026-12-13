@@ -11,5 +11,6 @@ export async function POST(req: Request) {
   if (!variant || variant.onHand - variant.reserved <= 0) {
     return NextResponse.json({ error: "Товар недоступен" }, { status: 404 });
   }
-  return NextResponse.json({ variantId: variant.id, priceRub: variant.priceRub, sku: variant.sku, label: variant.label });
+  const product = getStore().products.find((p) => p.id === variant.productId);
+  return NextResponse.json({ variantId: variant.id, priceRub: variant.priceRub, sku: variant.sku, label: variant.label, productSlug: product?.slug ?? "", productName: product?.name ?? "" });
 }

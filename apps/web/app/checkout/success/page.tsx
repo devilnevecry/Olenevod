@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
+import { DemoPayButton } from "./DemoPayButton";
 
 export default async function CheckoutSuccessPage({
   searchParams
@@ -16,11 +17,13 @@ export default async function CheckoutSuccessPage({
           Товар зарезервирован на складе. Сохраните ссылку на отслеживание — по ней виден статус заказа без входа в кабинет.
         </p>
         {sp.token && (
-          <p className="mt-6">
-            <Link href={`/track/${sp.token}`} className="btn btn-accent">Отследить заказ</Link>
-          </p>
+          <div className="mt-6">
+            <DemoPayButton token={sp.token} />
+            <p className="mt-5">
+              <Link href={`/track/${sp.token}`} className="btn btn-accent">Отследить заказ</Link>
+            </p>
+          </div>
         )}
-        {sp.demo === "1" && <p className="mt-4 text-sm text-ink2">Вы вернулись из демо-оплаты. Статус можно подтвердить кнопкой оплаты в боте или у менеджера.</p>}
         <p className="mt-6 text-sm"><Link href="/catalog" className="inline-flex min-h-[44px] items-center font-semibold text-accent hover:underline">Вернуться в каталог</Link></p>
       </div>
     </div>

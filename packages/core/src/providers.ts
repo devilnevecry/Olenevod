@@ -121,6 +121,52 @@ export class YooKassaPaymentProvider implements PaymentProvider {
   }
 }
 
+export interface YooKassaPaymentInfo {
+  id: string;
+  status: string;
+  amountRub: number;
+  currency: string;
+  orderId?: string;
+}
+
+/**
+ * Re-fetch a payment from YooKassa (source of truth for webhooks).
+ * Returns null when keys are missing or the upstream call fails —
+ * callers must treat null as "not verified" and change nothing.
+ */
+export async function fetchYooKassaPayment(
+  env: Record<string, string | undefined>,
+  paymentId: string,
+  fetchFn: typeof fetch = fetch
+): Promise<YooKassaPaymentInfo | null> {
+  const shopId = env.YOOKASSA_SHOP_ID;
+  const secret = env.YOOKASSA_SECRET_KEY;
+  if (!shopId || !secret || !paymentId) return null;
+  try {
+    const res = await fetchFn(`https://api.yookassa.ru/v3/payments/${encodeURIComponent(paymentId)}`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${shopId}:${secret}`).toString("base64")}` },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      id: string; status: string;
+      amount?: { value: string; currency: string };
+      metadata?: { orderId?: string };
+    };
+    const amountRub = data.amount ? Math.round(Number(data.amount.value) * 100) / 100 : NaN;
+    if (!data.id || Number.isNaN(amountRub)) return null;
+    return {
+      id: data.id,
+      status: data.status,
+      amountRub,
+      currency: data.amount?.currency ?? "",
+      orderId: data.metadata?.orderId
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function paymentProviderByName(name: string, env: Record<string, string | undefined>): PaymentProvider {
   switch (name) {
     case "cod": return new CodPaymentProvider();
