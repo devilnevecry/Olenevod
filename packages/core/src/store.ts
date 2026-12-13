@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type {
-  LoginCode, Order, OrderEvent, OrderStatus, Product, StockMovement, Variant, WaitlistEntry
+  HorecaLead, LoginCode, Order, OrderEvent, OrderStatus, PickupPoint, Product, StockMovement, Variant, WaitlistEntry
 } from "./types.js";
 import { assertTransition } from "./state-machine.js";
-import { PRODUCTS } from "./seed-data.js";
+import { PRODUCTS, PICKUP_POINTS } from "./seed-data.js";
 
 export interface CreateOrderLineInput { variantId: string; qty: number; }
 export interface CreateOrderInput {
@@ -21,6 +21,7 @@ export interface CreateOrderInput {
   paymentProvider: string;
   promoCode?: string;
   comment?: string;
+  marketingConsent?: boolean;
   ttlMinutes: number;
   initialStatus?: OrderStatus;
 }
@@ -42,10 +43,51 @@ export class Store {
   movements: StockMovement[] = [];
   waitlist: WaitlistEntry[] = [];
   loginCodes: LoginCode[] = [];
+  pickupPoints: PickupPoint[];
+  horecaLeads: HorecaLead[] = [];
   private queues = new Map<string, Promise<unknown>>();
 
-  constructor(seedProducts: Product[] = PRODUCTS) {
+  constructor(seedProducts: Product[] = PRODUCTS, seedPickupPoints: PickupPoint[] = PICKUP_POINTS) {
     this.products = clone(seedProducts);
+    this.pickupPoints = clone(seedPickupPoints);
+  }
+
+  activePickupPoints(city?: string): PickupPoint[] {
+    return this.pickupPoints
+      .filter((p) => p.active && (!city || p.city.toLowerCase() === city.trim().toLowerCase()))
+      .sort((a, b) => a.sort - b.sort)
+      .map((p) => clone(p));
+  }
+
+  addPickupPoint(input: Omit<PickupPoint, "id">): PickupPoint {
+    const point: PickupPoint = { ...input, id: randomUUID() };
+    this.pickupPoints.push(point);
+    return clone(point);
+  }
+
+  setPickupPointActive(id: string, active: boolean): PickupPoint | undefined {
+    const point = this.pickupPoints.find((p) => p.id === id);
+    if (!point) return undefined;
+    point.active = active;
+    return clone(point);
+  }
+
+  createHorecaLead(input: Omit<HorecaLead, "id" | "number" | "token" | "status" | "createdAt">): HorecaLead {
+    const lead: HorecaLead = {
+      ...input,
+      id: randomUUID(),
+      number: "B2B-" + String(this.horecaLeads.length + 1).padStart(5, "0"),
+      token: randomUUID().replace(/-/g, ""),
+      status: "NEW",
+      createdAt: new Date().toISOString()
+    };
+    this.horecaLeads.push(lead);
+    return clone(lead);
+  }
+
+  getHorecaLeadByToken(token: string): HorecaLead | undefined {
+    const lead = this.horecaLeads.find((l) => l.token === token);
+    return lead ? clone(lead) : undefined;
   }
 
   private enqueue<T>(key: string, fn: () => T): Promise<T> {
@@ -147,6 +189,7 @@ export class Store {
       deliveryProvider: input.deliveryProvider,
       paymentProvider: input.paymentProvider,
       comment: input.comment,
+      marketingConsent: input.marketingConsent ?? false,
       reservationExpiresAt: new Date(Date.now() + input.ttlMinutes * 60000).toISOString(),
       reservedCommitted: false,
       createdAt: new Date().toISOString(),

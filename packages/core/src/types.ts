@@ -106,6 +106,7 @@ export interface Order {
   paymentProvider: string;
   paymentId?: string;
   comment?: string;
+  marketingConsent?: boolean;
   trackingNumber?: string;
   reservationExpiresAt?: string;
   reservedCommitted: boolean;
@@ -116,11 +117,18 @@ export interface Order {
 export interface WaitlistEntry { id: string; variantId: string; phone: string; notified: boolean; createdAt: string; }
 export interface LoginCode { token: string; code: string; telegramId?: string; phone?: string; confirmed: boolean; createdAt: string; expiresAt?: string; }
 
+export type SellerMode = "psk" | "self-employed";
+export type PaymentMode = "demo" | "yookassa";
+
 export interface Settings {
   brand: string;
   legalName: string;
   inn: string;
   ogrn: string;
+  kpp: string;
+  okpo: string;
+  chairman: string;
+  sellerMode: SellerMode;
   address: string;
   phone: string;
   email: string;
@@ -128,4 +136,51 @@ export interface Settings {
   reservationTtlMinutes: number;
   lowStockThreshold: number;
   yandexMetrikaId: string;
+  // Social links (RU platforms only; empty = block hidden)
+  socialVk: string;
+  socialTelegramChannel: string;
+  socialTelegramBot: string;
+  socialMax: string;
+  socialDzen: string;
+  socialRutube: string;
+  // Payments
+  paymentMode: PaymentMode;
+  yookassaShopId: string;
+  yookassaSecretKey: string;
+  // Cold-chain shipping tariffs (configurable in /admin)
+  shippingBoxRub: number;
+  shippingPerKgRub: number;
+  // HoReCa wholesale tiers (configurable in /admin)
+  wholesaleMinKg: number;
+  wholesaleTier1Percent: number;
+  wholesaleTier2Percent: number;
+  wholesaleTier3Percent: number;
+}
+
+export interface PickupPoint {
+  id: string;
+  city: string;
+  name: string;
+  address: string;
+  note?: string;
+  active: boolean;
+  sort: number;
+}
+
+export interface HorecaLead {
+  id: string;
+  number: string;
+  token: string;
+  companyName: string;
+  inn: string;
+  city: string;
+  contactName: string;
+  phone: string;
+  email?: string;
+  estimatedWeightKg: number;
+  cuts?: string;
+  comment?: string;
+  discountPercent: number;
+  status: "NEW" | "CONTACTED" | "INVOICED" | "CLOSED";
+  createdAt: string;
 }

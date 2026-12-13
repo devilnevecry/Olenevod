@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import {
-  CATEGORIES, DELIVERY_ZONES, FAQ_ITEMS, LEGAL_PAGES, PRODUCTS,
+  CATEGORIES, DELIVERY_ZONES, FAQ_ITEMS, LEGAL_PAGES, PICKUP_POINTS, PRODUCTS,
   PROMO_CODES, REVIEWS, DEFAULT_SETTINGS
 } from "@venison/core";
 import argon2 from "argon2";
@@ -50,6 +50,14 @@ async function main() {
   for (let i = 0; i < FAQ_ITEMS.length; i++) {
     if ((await prisma.faqItem.count({ where: { question: FAQ_ITEMS[i].question } })) === 0) {
       await prisma.faqItem.create({ data: { question: FAQ_ITEMS[i].question, answer: FAQ_ITEMS[i].answer, sort: i } });
+    }
+  }
+  for (const point of PICKUP_POINTS) {
+    const existing = await prisma.pickupPoint.findFirst({ where: { city: point.city, name: point.name } });
+    if (!existing) {
+      await prisma.pickupPoint.create({
+        data: { city: point.city, name: point.name, address: point.address, note: point.note ?? null, active: point.active, sort: point.sort }
+      });
     }
   }
   for (const [slug, page] of Object.entries(LEGAL_PAGES)) {

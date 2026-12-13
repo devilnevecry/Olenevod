@@ -35,6 +35,16 @@
       "types": "./dist/csv.d.ts",
       "import": "./dist/csv.js",
       "default": "./dist/csv.js"
+    },
+    "./cities": {
+      "types": "./dist/cities.d.ts",
+      "import": "./dist/cities.js",
+      "default": "./dist/cities.js"
+    },
+    "./wholesale": {
+      "types": "./dist/wholesale.d.ts",
+      "import": "./dist/wholesale.js",
+      "default": "./dist/wholesale.js"
     }
   },
   "scripts": {
@@ -63,6 +73,12 @@
       ],
       "csv": [
         "./dist/csv.d.ts"
+      ],
+      "cities": [
+        "./dist/cities.d.ts"
+      ],
+      "wholesale": [
+        "./dist/wholesale.d.ts"
       ]
     }
   }
