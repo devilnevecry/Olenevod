@@ -8,6 +8,7 @@ const store = new Store();
 const notifier = new Notifier(process.env as Record<string, string | undefined>);
 const jobs = createWorkerJobs(store, (chat, text) => notifier.sendTelegram(chat, text), adminChatId, threshold);
 
+console.log("[worker] demo store: worker has its OWN in-memory Store — no shared data with web/bot yet; jobs act only on worker-local data until Postgres (packages/db) is wired. See docs/DEPLOY.md.");
 console.log("[worker] jobs scheduled: expire every minute, low-stock every 15 min, back-in-stock every 5 min");
 
 const tasks = [

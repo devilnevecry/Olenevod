@@ -87,6 +87,35 @@ describe("bot shopping flow", () => {
     expect(["SHIPPED", "PACKING"]).toContain(store.getOrderById(order.id)?.status ?? "");
   });
 
+  it("same navigation callback works again after the dedup TTL (buttons don't die)", async () => {
+    const store = new Store();
+    const handlers = new BotHandlers(store, { dedupTtlMs: 30 });
+    const ctx = new FakeCtx(11);
+    await handlers.handleCallback(ctx, "cat:steaks");
+    const afterFirst = ctx.replies.length;
+    await handlers.handleCallback(ctx, "cat:steaks"); // double-tap inside TTL: ignored
+    expect(ctx.replies.length).toBe(afterFirst);
+    await new Promise((r) => setTimeout(r, 45));
+    await handlers.handleCallback(ctx, "cat:steaks"); // after TTL: works again
+    expect(ctx.replies.length).toBe(afterFirst + 1);
+  });
+
+  it("double-tap pay: within TTL is ignored and commits exactly once", async () => {
+    const { store, handlers } = setup();
+    const v = store.products[0].variants[0];
+    const order = await store.createOrder({
+      lines: [{ variantId: v.id, qty: 1 }], subtotalRub: 100, discountRub: 0, deliveryRub: 0,
+      customerName: "A", customerPhone: "+79000000000", telegramId: "21", address: "Москва",
+      deliveryZoneId: "moscow", deliveryProvider: "zones", paymentProvider: "demo",
+      ttlMinutes: 30, initialStatus: "AWAITING_PAYMENT"
+    });
+    const ctx = new FakeCtx(21);
+    await handlers.handleCallback(ctx, `pay:${order.id}`);
+    await handlers.handleCallback(ctx, `pay:${order.id}`);
+    expect(store.getOrderById(order.id)?.status).toBe("PAID");
+    expect(store.movements.filter((m) => m.type === "SALE" && m.orderId === order.id)).toHaveLength(1);
+  });
+
   it("non-staff cannot open staff panel", async () => {
     const { handlers } = setup([999]);
     const ctx = new FakeCtx(5);

@@ -24,7 +24,8 @@ export interface BotSession {
 
 export class BotHandlers {
   sessions = new Map<number, BotSession>();
-  private seenCallbacks = new Set<string>();
+  /** callback dedup: key `${fromId}:${data}` -> last handled timestamp (ms). */
+  private seenCallbacks = new Map<string, number>();
 
   constructor(
     public store: Store,
@@ -32,6 +33,8 @@ export class BotHandlers {
       adminIds?: number[];
       siteUrl?: string;
       notifyAdmin?: (text: string) => Promise<void>;
+      dedupTtlMs?: number;
+      reservationTtlMinutes?: number;
       promos?: Array<{ code: string; type: "PERCENT" | "FIXED" | "FREESHIP"; value: number; minOrderRub?: number; active: boolean; expiresAt?: string }>;
       freeShippingFromRub?: number;
     } = {}
@@ -244,7 +247,7 @@ export class BotHandlers {
         deliveryZoneId: zone.id,
         deliveryProvider: zone.id === "pickup" ? "pickup" : "zones",
         paymentProvider: payment,
-        ttlMinutes: 30,
+        ttlMinutes: this.opts.reservationTtlMinutes ?? 30,
         initialStatus: payment === "demo" ? "AWAITING_PAYMENT" : "NEW"
       });
       s.cart.clear();
@@ -390,11 +393,26 @@ export class BotHandlers {
 
   /** Central callback entry: idempotent (duplicate presses ignored), never throws to grammY. */
   async handleCallback(ctx: BotContextLike, data: string): Promise<void> {
+    const nowMs = Date.now();
+    const ttlMs = this.opts.dedupTtlMs ?? 8000;
     const key = `${ctx.fromId}:${data}`;
-    if (this.seenCallbacks.has(key)) { await ctx.answerCallback?.(""); return; }
-    this.seenCallbacks.add(key);
-    // allow repeated add-to-cart taps: remove dedup for add:
-    if (data.startsWith("add:")) this.seenCallbacks.delete(key);
+    const lastSeen = this.seenCallbacks.get(key);
+    // Ignore accidental double-taps inside the TTL window only. Navigation
+    // buttons (cat:/cart/myorders/...) must work again on the next press —
+    // the previous forever-dedup made every button die after first use.
+    // add: is exempt (users legitimately tap it repeatedly to add units);
+    // dangerous pay:/staff:order: stay idempotent within the window, and
+    // the store itself guards double-commit regardless.
+    if (lastSeen !== undefined && nowMs - lastSeen < ttlMs && !data.startsWith("add:")) {
+      await ctx.answerCallback?.("");
+      return;
+    }
+    this.seenCallbacks.set(key, nowMs);
+    if (this.seenCallbacks.size > 2000) {
+      for (const [k, ts] of this.seenCallbacks) {
+        if (nowMs - ts >= ttlMs) this.seenCallbacks.delete(k);
+      }
+    }
     try {
       if (data === "cart") return this.showCart(ctx);
       if (data === "clearcart") { this.session(ctx).cart.clear(); await ctx.answerCallback?.("Корзина очищена"); return this.showCart(ctx); }

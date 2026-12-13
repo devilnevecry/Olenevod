@@ -15,9 +15,11 @@ const useWebhook = process.env.BOT_MODE === "webhook" && Boolean(webhookSecret);
 const store = new Store();
 const notifier = new Notifier(process.env as Record<string, string | undefined>);
 
+const reservationTtl = Number(process.env.RESERVATION_TTL_MINUTES ?? 30);
 const handlers = new BotHandlers(store, {
   adminIds,
   siteUrl,
+  reservationTtlMinutes: Number.isFinite(reservationTtl) && reservationTtl > 0 ? reservationTtl : 30,
   promos: PROMO_CODES,
   notifyAdmin: adminChatId ? (text) => notifier.sendTelegram(adminChatId, text).then(() => undefined) : undefined
 });
@@ -75,6 +77,12 @@ async function main() {
   });
   bot.command("stock", async (ctx) => handlers.staffStock(toCtx(ctx as GrammyCtx)));
   bot.command("today", async (ctx) => handlers.staffToday(toCtx(ctx as GrammyCtx)));
+  // Helps the owner fill TELEGRAM_ADMIN_CHAT_ID / BOT_ADMIN_IDS from the bot itself.
+  bot.command("id", async (ctx) => {
+    const id = ctx.from?.id ?? 0;
+    console.log(`[bot] /id from chat ${ctx.chat?.id ?? id}`);
+    await ctx.reply(`Ваш Telegram ID: ${ctx.chat?.id ?? id}\nУкажите его в TELEGRAM_ADMIN_CHAT_ID и BOT_ADMIN_IDS.`);
+  });
   bot.on("callback_query:data", async (ctx) => {
     await handlers.handleCallback(toCtx(ctx as GrammyCtx), ctx.callbackQuery.data);
   });
