@@ -177,3 +177,31 @@ waitlist/promo/demo-pay/webhook, `TRUST_PROXY` для X-Forwarded-For;
 **Воркер в демо — декоративный:** у воркера собственный in-memory `Store`,
 общих данных с сайтом/ботом нет (честный лог при старте). Реальная работа
 джобов — после подключения Postgres (`packages/db`) для всех процессов.
+
+## Прод-запуск 13.12.2026 — ПСК «Оленевод» (Воркута)
+
+Выполнены все 10 блоков задания: клампинг остатков (UI+API+core), реальные реквизиты и точки выдачи, справочник 167 городов + калькулятор термодоставки, строгий телефон/санитизация, модуль HoReCa (от 15 кг, −12/−18/−25%, «Меркурий», счёт), ЮKassa одним шлюзом + `PAYMENT_MODE`, юр. страницы по 152-ФЗ (`/offer /privacy /consent /delivery`, 3 раздельных согласия), соцсети RU (ВК/Telegram; MAX/Дзен/Rutube — пустые слоты), SEO (метаданные, JSON-LD Organization/Product/Breadcrumb/FAQ, sitemap без админки, 167 страниц городов), бот с фото-карточками.
+
+```
+$ npm run lint        # 0 errors, 0 warnings (после фикса unused import в /horeca)
+$ npm run typecheck   # все воркспейсы OK (по ходу пофикшены: дубль freeShippingFromRub в боте, tuple-тип оплаты, импорт TOP_CITY_NAMES)
+$ npm test            # Test Files 8 passed, Tests 45 passed (строгий телефон, города, доставка, опт+ИНН, клампинг, фото бота, contact)
+$ npm run build       # OK, маршруты incl. 167 × /delivery/<город> (SSG), /horeca, /contacts, /offer /privacy /consent
+$ npm run e2e         # 15 passed (9.7s)
+  ✓ stock clamp: UI caps at available and API rejects oversell with item detail
+  ✓ Moscow retail order: city shipping, separate consents, promo, demo pay
+  ✓ HoReCa inquiry for 25 kg creates lead and invoice link
+  ✓ legal pages, sitemap, robots and JSON-LD carry ПСК requisites
+  ✓ delivery city page for Moscow renders ETA and prices
+  ✓ + все прежние тесты (headers CSP, каталог, заказ, кабинет, адаптив 320–1920, клавиатура)
+```
+
+Первый e2e-прогон: 11/15 — починены (а) клик теста по disabled «+», (б) промокод ниже минимума в сценарии Москвы (количество увеличено до 2), (в) переполнение хедера на 768px (навигация теперь lg-only), (г) декодирование кириллического slug города, (д) двойной знак ₽ в оптовой строке. Повторный прогон — 15/15.
+
+### Живая проверка против поднятых сервисов
+
+- Прод-сборка на :3100 (Playwright webServer): заказ Москва (1 кг × 2, промокод TAIGA10, термодоставка 1 340 ₽ за 1 кг в заказе на 2 390 ₽ из прежнего прогона, итог с бесплатным порогом — по калькулятору), демо-оплата доведена до PAID, страница отслеживания показывает статус и город.
+- HoReCa: заявка «Ресторан Север», 25 кг → `B2B-00001`, скидка 12%, ссылка скачивания счёта отдаётся.
+- API-оверселл: `qty=99` при наличии 2 → `409`, сообщение «Фарш нежный: запрошено 99 шт., в наличии максимум 2 шт.», резерв не создаётся.
+- Postgres (изолированный контейнер, порт 55432 — на хосте 5432 занят нативным PG): `prisma db push` OK, `npm run seed` → `Seed complete: 21 products`; SQL-проверка: products=21, variants=26, pickup_points=6 (active=3), Setting inn=`1103011461`, staff=2.
+- Telegram: sharp сгенерировал PNG карточки товара (18 626 байт) и баннера категории (24 365 байт); отправка через Bot API уперлась в `400 Bad Request: chat not found` — админ ещё не жал Start в `@olenevodVRK_bot`. В боте доставка фото покрыта тестами с фейковым транспортом (10 тестов бота зелёные), живая доставка заработает после Start.

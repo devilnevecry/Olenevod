@@ -9,7 +9,7 @@
     <path d="M180 50c16-28 18-56 10-84"/>
     <path d="M180 250V30"/>
   </g>
-  <text x="340" y="150" font-family="Inter, system-ui, sans-serif" font-size="72" font-weight="700" fill="#FFFFFF">Тайга</text>
-  <text x="342" y="205" font-family="Inter, system-ui, sans-serif" font-size="30" fill="#FFFFFF" opacity="0.75">Оленина с доставкой по России</text>
+  <text x="340" y="150" font-family="Inter, system-ui, sans-serif" font-size="72" font-weight="700" fill="#FFFFFF">Оленевод</text>
+  <text x="342" y="205" font-family="Inter, system-ui, sans-serif" font-size="30" fill="#FFFFFF" opacity="0.75">Оленина из Воркуты · ПСК «Оленевод»</text>
   <text x="342" y="250" font-family="Inter, system-ui, sans-serif" font-size="22" fill="#FFFFFF" opacity="0.55">Стейки · фарш · деликатесы · КБЖУ на каждый товар</text>
 </svg>
