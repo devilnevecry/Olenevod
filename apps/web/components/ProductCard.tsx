@@ -4,8 +4,10 @@ import { wholesalePriceRub } from "@venison/core/wholesale";
 import type { Product } from "@venison/core/types";
 import { QuickAdd } from "./QuickAdd";
 import { ProductArt } from "./Brandmark";
+import { getProductPhoto } from "@/lib/productImages";
 
 export function ProductCard({ product, b2b = false }: { product: Product; b2b?: boolean }) {
+  const photo = getProductPhoto(product.slug, product.name);
   const variant = product.variants[0];
   const available = product.variants.reduce((s, v) => s + (v.onHand - v.reserved), 0);
   const minPrice = Math.min(...product.variants.map((v) => v.priceRub));
@@ -13,7 +15,12 @@ export function ProductCard({ product, b2b = false }: { product: Product; b2b?: 
     <article className="card group flex flex-col overflow-hidden">
       <Link href={`/product/${product.slug}`} className="block" aria-label={`${product.name} — подробнее`}>
         <div className="aspect-[400/260] overflow-hidden">
-          <ProductArt slug={product.slug} name={product.name} />
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo.src} alt={photo.alt} loading="lazy" className="h-full w-full object-cover" />
+          ) : (
+            <ProductArt slug={product.slug} name={product.name} />
+          )}
         </div>
       </Link>
       <div className="flex flex-1 flex-col px-5 pb-5 pt-4">

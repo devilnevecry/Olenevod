@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getStore } from "@/lib/store";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductArt } from "@/components/Brandmark";
+import { getProductPhoto, photoKindLabel } from "@/lib/productImages";
 import { ProductInteractive } from "./ProductInteractive";
 import { formatPrice } from "@venison/core/pricing";
 import { wholesalePriceRub } from "@venison/core/wholesale";
@@ -42,6 +43,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     name: product.name,
     description: product.shortDescription,
     brand: { "@type": "Brand", name: "ПСК «Оленевод»" },
+    image: getProductPhoto(product.slug, product.name)?.src ? `/demo/${product.slug}.jpg` : undefined,
     offers: {
       "@type": "Offer",
       priceCurrency: "RUB",
@@ -67,6 +69,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     ]
   };
   const wholesaleSettings = getSettings();
+  const photo = getProductPhoto(product.slug, product.name);
   return (
     <div className="mx-auto max-w-container px-4 py-12 md:py-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
@@ -82,9 +85,18 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <div className="mt-8 grid gap-10 lg:grid-cols-2">
         <div className="card overflow-hidden">
           <div className="aspect-[400/260]">
-            <ProductArt slug={product.slug} name={product.name} />
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo.src} alt={photo.alt} className="h-full w-full object-cover" />
+            ) : (
+              <ProductArt slug={product.slug} name={product.name} />
+            )}
           </div>
-          <p className="border-t border-line px-5 py-3 text-sm text-ink2">Иллюстрация товара. Фото новой партии добавим после фотосессии склада.</p>
+          <p className="border-t border-line px-5 py-3 text-sm text-ink2">
+            {photo
+              ? `Фото: ${photoKindLabel(photo.kind)}. Внешний вид партии может отличаться; вес, состав и сроки — в характеристиках ниже.`
+              : "Иллюстрация товара. Живое фото этой позиции добавим в ближайшую съёмку склада."}
+          </p>
         </div>
         <div>
           <h1 className="text-3xl font-bold leading-tight md:text-4xl">{product.name}</h1>
