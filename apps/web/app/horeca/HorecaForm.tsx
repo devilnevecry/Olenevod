@@ -106,7 +106,12 @@ export function HorecaForm() {
       <button type="submit" disabled={busy} className="btn btn-accent md:col-span-2">
         <Send size={18} strokeWidth={1.5} aria-hidden /> {busy ? "Отправляем…" : "Получить счёт и предложение"}
       </button>
-      <p className="text-xs text-ink2 md:col-span-2">Нажимая кнопку, вы соглашаетесь с обработкой персональных данных по <a className="underline" href="/consent" target="_blank" rel="noreferrer">согласию</a>. Счёт формируется автоматически после проверки ИНН.</p>
+      <p className="text-xs leading-relaxed text-ink2 md:col-span-2">
+        Передача и хранение данных: контактное лицо, телефон, город и реквизиты компании передаются менеджеру B2B и бухгалтерии
+        ПСК «Оленевод» для подготовки предложения и счёта, а на платёжный оператор — только реквизиты счёта. Данные хранятся
+        на серверах в России по <a className="underline" href="/privacy" target="_blank" rel="noreferrer">политике конфиденциальности</a> и{" "}
+        <a className="underline" href="/consent" target="_blank" rel="noreferrer">согласию на обработку персональных данных</a>; согласие можно отозвать в любой момент.
+      </p>
     </form>
   );
 }

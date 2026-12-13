@@ -94,6 +94,7 @@ flowchart LR
 ## Документация
 
 - [Архитектура](docs/ARCHITECTURE.md)
+- [Персональные данные: передача и хранение](docs/PERSONAL_DATA.md)
 - [Развёртывание](docs/DEPLOY.md)
 - [Гид по админке](docs/ADMIN_GUIDE.md)
 - [Telegram-бот](docs/BOT.md)

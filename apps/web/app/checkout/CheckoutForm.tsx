@@ -362,6 +362,17 @@ export function CheckoutForm({
           <textarea id="comment" rows={3} className="input" placeholder="Удобное время доставки, код подъезда…" {...register("comment")} />
         </div>
 
+        <div className="rounded-xl bg-bgalt px-4 py-3 text-sm leading-relaxed" role="note">
+          <p className="font-semibold">Передача и хранение персональных данных</p>
+          <p className="mt-1 text-ink2">
+            Оформляя заказ, вы передаёте нам имя, телефон и адрес доставки. Данные нужны, чтобы связаться с вами и привезти заказ:
+            они передаются курьерской службе и платёжному оператору (ЮKassa) только для исполнения заказа, после чего передаются
+            на хранение на серверах в России в течение сроков, нужных для учёта, и затем удаляются. Без передачи этих данных
+            доставка невозможна. Подробности — в <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">политике конфиденциальности</a> и{" "}
+            <a className="text-accent underline" href="/consent" target="_blank" rel="noreferrer">согласии на обработку персональных данных</a>.
+            Согласие можно отозвать в любой момент (почта и телефон — на странице /privacy), тогда данные будут удалены.
+          </p>
+        </div>
         <div className="space-y-2">
           <label className="flex min-h-[44px] cursor-pointer items-start gap-3 text-sm">
             <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#9B2D3A]" {...register("agreePd", { required: "Нужно согласие на обработку персональных данных" })} />

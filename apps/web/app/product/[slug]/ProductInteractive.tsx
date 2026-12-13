@@ -107,6 +107,7 @@ export function ProductInteractive({ product }: { product: Product }) {
             <input id="waitlist-phone" type="tel" autoComplete="tel" inputMode="tel" value={waitlistPhone} onChange={(e) => setWaitlistPhone(e.target.value)} placeholder="+7 (___) ___-__-__" className="input max-w-[260px]" />
             <button type="submit" className="btn btn-dark"><Bell size={18} strokeWidth={1.5} aria-hidden />Сообщить о появлении</button>
           </form>
+          <p className="mt-2 text-xs text-ink2">Телефон используем только чтобы сообщить о поступлении товара; хранится на сервере в России (<a className="underline" href="/consent" target="_blank" rel="noreferrer">согласие</a>).</p>
           {waitlistMsg && <p className="mt-3 text-sm" role="status">{waitlistMsg}</p>}
         </div>
       )}
