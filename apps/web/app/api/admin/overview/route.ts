@@ -15,9 +15,11 @@ export async function GET(req: Request) {
     lowStock: store.lowStockVariants(getSettings().lowStockThreshold),
     movements: [...store.movements].slice(-50).reverse(),
     products: store.products,
-    settings: getSettings(),
+    settings: { ...getSettings(), yookassaSecretKey: getSettings().yookassaSecretKey ? "***" : "" },
     admins: getState().admins.map((a) => ({ email: a.email, name: a.name, role: a.role })),
     audit: getState().audit.slice(0, 80),
-    waitlist: store.waitlist
+    waitlist: store.waitlist,
+    pickupPoints: store.pickupPoints,
+    horecaLeads: store.horecaLeads
   });
 }

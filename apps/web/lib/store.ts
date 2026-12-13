@@ -40,7 +40,11 @@ function seedState(): ServerState {
       reservationTtlMinutes: (() => {
         const fromEnv = Number(process.env.RESERVATION_TTL_MINUTES ?? "");
         return Number.isFinite(fromEnv) && fromEnv > 0 ? Math.trunc(fromEnv) : DEFAULT_SETTINGS.reservationTtlMinutes;
-      })()
+      })(),
+      // PAYMENT_MODE / YOOKASSA_* seed the runtime payment settings; /admin can override without redeploy.
+      paymentMode: process.env.PAYMENT_MODE === "yookassa" ? "yookassa" : DEFAULT_SETTINGS.paymentMode,
+      yookassaShopId: process.env.YOOKASSA_SHOP_ID ?? DEFAULT_SETTINGS.yookassaShopId,
+      yookassaSecretKey: process.env.YOOKASSA_SECRET_KEY ?? DEFAULT_SETTINGS.yookassaSecretKey
     },
     admins: [
       { email: ownerEmail, name: "Владелец", role: "OWNER", passwordHash: hashPassword(ownerPassword) },

@@ -45,10 +45,13 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
                     <div className="flex items-center gap-2">
                       <button type="button" onClick={() => setQty(item.variantId, item.qty - 1)} aria-label="Уменьшить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Minus size={16} strokeWidth={1.5} aria-hidden /></button>
                       <span className="tnum min-w-8 text-center font-semibold">{item.qty}</span>
-                      <button type="button" onClick={() => setQty(item.variantId, item.qty + 1)} aria-label="Увеличить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Plus size={16} strokeWidth={1.5} aria-hidden /></button>
+                      <button type="button" onClick={() => setQty(item.variantId, item.qty + 1)} disabled={item.maxStock !== undefined && item.qty >= item.maxStock} aria-label="Увеличить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={16} strokeWidth={1.5} aria-hidden /></button>
                     </div>
                     <span className="tnum font-semibold">{formatPrice(item.qty * item.unitPriceRub)}</span>
                   </div>
+                  {item.maxStock !== undefined && item.qty >= item.maxStock && (
+                    <p className="mt-1 text-sm font-medium text-accent" role="status">Максимум в наличии: {item.maxStock} шт.</p>
+                  )}
                 </li>
               ))}
             </ul>

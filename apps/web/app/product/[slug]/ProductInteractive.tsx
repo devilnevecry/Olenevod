@@ -9,7 +9,7 @@ import { useCart } from "@/lib/cart";
 
 export function ProductInteractive({ product }: { product: Product }) {
   const router = useRouter();
-  const { add } = useCart();
+  const { add, items } = useCart();
   const [variantId, setVariantId] = useState(product.variants[0]?.id ?? "");
   const [qty, setQty] = useState(1);
   const [waitlistPhone, setWaitlistPhone] = useState("");
@@ -18,6 +18,8 @@ export function ProductInteractive({ product }: { product: Product }) {
 
   const variant = product.variants.find((v) => v.id === variantId) ?? product.variants[0];
   const available = variant ? variant.onHand - variant.reserved : 0;
+  const inCart = items.find((i) => i.variantId === variant?.id)?.qty ?? 0;
+  const remaining = Math.max(0, available - inCart);
 
   function handleAdd() {
     if (!variant) return;
@@ -27,8 +29,10 @@ export function ProductInteractive({ product }: { product: Product }) {
       productName: product.name,
       label: variant.label,
       sku: variant.sku,
-      unitPriceRub: variant.priceRub
-    }, qty);
+      unitPriceRub: variant.priceRub,
+      weightGrams: variant.weightGrams,
+      maxStock: available
+    }, Math.min(qty, Math.max(1, remaining)));
     setAdded(true);
     window.setTimeout(() => setAdded(false), 2000);
   }
@@ -81,13 +85,18 @@ export function ProductInteractive({ product }: { product: Product }) {
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2" aria-label="Количество">
               <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Уменьшить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Minus size={18} strokeWidth={1.5} aria-hidden /></button>
-              <span className="tnum min-w-10 text-center text-lg font-semibold" aria-live="polite">{qty}</span>
-              <button type="button" onClick={() => setQty((q) => Math.min(available, q + 1))} aria-label="Увеличить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Plus size={18} strokeWidth={1.5} aria-hidden /></button>
+              <span className="tnum min-w-10 text-center text-lg font-semibold" aria-live="polite">{Math.min(qty, Math.max(1, remaining))}</span>
+              <button type="button" onClick={() => setQty((q) => Math.min(Math.max(1, remaining), q + 1))} disabled={remaining <= qty} aria-label="Увеличить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={18} strokeWidth={1.5} aria-hidden /></button>
             </div>
-            <button type="button" onClick={handleAdd} className="btn btn-accent">
-              <ShoppingBasket size={19} strokeWidth={1.5} aria-hidden /> {added ? "Добавлено в корзину" : "В корзину"}
+            <button type="button" onClick={handleAdd} disabled={remaining <= 0} className="btn btn-accent disabled:cursor-not-allowed disabled:opacity-50">
+              <ShoppingBasket size={19} strokeWidth={1.5} aria-hidden /> {added ? "Добавлено в корзину" : remaining <= 0 ? "Максимум в корзине" : "В корзину"}
             </button>
           </div>
+          {(remaining <= qty || inCart > 0) && (
+            <p className="mt-2 text-sm font-medium text-accent" role="status">
+              Максимум в наличии: {available} шт.{inCart > 0 ? ` В корзине уже ${inCart} шт.` : ""}
+            </p>
+          )}
         </>
       ) : (
         <div className="card mt-5 bg-bgalt p-5">

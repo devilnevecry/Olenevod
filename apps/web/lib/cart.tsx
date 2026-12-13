@@ -9,6 +9,9 @@ export interface CartItem {
   label: string;
   sku: string;
   unitPriceRub: number;
+  weightGrams?: number;
+  /** Live available stock at add time (onHand - reserved). Qty is clamped to it. */
+  maxStock?: number;
   qty: number;
 }
 
@@ -40,19 +43,28 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items]);
 
   const add = useCallback((item: Omit<CartItem, "qty">, qty = 1) => {
+    const max = item.maxStock ?? 99;
+    if (max <= 0) return;
     setItems((prev) => {
       const existing = prev.find((i) => i.variantId === item.variantId);
       if (existing) {
-        return prev.map((i) => i.variantId === item.variantId ? { ...i, qty: Math.min(99, i.qty + qty) } : i);
+        const cap = Math.min(item.maxStock ?? existing.maxStock ?? 99, 99);
+        return prev.map((i) => i.variantId === item.variantId
+          ? { ...i, weightGrams: item.weightGrams ?? i.weightGrams, maxStock: cap, qty: Math.max(1, Math.min(cap, i.qty + qty)) }
+          : i);
       }
-      return [...prev, { ...item, qty }];
+      return [...prev, { ...item, qty: Math.min(max, 99, Math.max(1, qty)) }];
     });
   }, []);
 
   const setQty = useCallback((variantId: string, qty: number) => {
     setItems((prev) => qty <= 0
       ? prev.filter((i) => i.variantId !== variantId)
-      : prev.map((i) => i.variantId === variantId ? { ...i, qty: Math.min(99, qty) } : i));
+      : prev.map((i) => {
+          if (i.variantId !== variantId) return i;
+          const cap = Math.min(i.maxStock ?? 99, 99);
+          return { ...i, qty: Math.max(1, Math.min(cap, qty)) };
+        }));
   }, []);
 
   const remove = useCallback((variantId: string) => {

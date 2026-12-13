@@ -4,6 +4,7 @@ import { getStore, CATEGORIES, FAQ_ITEMS, REVIEWS } from "@/lib/store";
 import { ProductCard } from "@/components/ProductCard";
 import { Brandmark } from "@/components/Brandmark";
 import { Reveal } from "@/components/Reveal";
+import { SocialBlock } from "@/components/SocialBlock";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,15 @@ export default function HomePage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: FAQ_ITEMS.map((f) => ({
+          "@type": "Question",
+          name: f.question,
+          acceptedAnswer: { "@type": "Answer", text: f.answer }
+        }))
+      }) }} />
       {/* Hero */}
       <section className="bg-dark text-white">
         <div className="mx-auto grid max-w-container items-center gap-10 px-4 py-20 md:grid-cols-2 md:py-32">
@@ -187,6 +197,13 @@ export default function HomePage() {
               </details>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* Socials (RU platforms only) */}
+      <section className="bg-bgalt">
+        <div className="mx-auto max-w-container px-4 py-24 md:py-32">
+          <SocialBlock />
         </div>
       </section>
 

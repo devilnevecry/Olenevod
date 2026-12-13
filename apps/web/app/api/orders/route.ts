@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  DELIVERY_ZONES, deliveryPrice, normalizePhone, paymentProviderByName, validatePromo
+  calcColdChainShipping, deliveryPrice, normalizePhone, paymentProviderByName,
+  sanitizeText, stockIssueMessage, validateCartStock, validatePromo, DELIVERY_ZONES
 } from "@venison/core";
 import { getSettings, getState, getStore, PROMO_CODES, rateAllow } from "@/lib/store";
 import { getClientIp } from "@/lib/client-ip";
@@ -13,11 +14,14 @@ const schema = z.object({
   customerPhone: z.string().min(10).max(30),
   customerEmail: z.string().email().optional().or(z.literal("")),
   address: z.string().min(5).max(300),
-  deliveryZoneId: z.string().min(1),
+  cityName: z.string().max(80).optional(),
+  deliveryZoneId: z.string().min(1).optional(),
   deliveryProvider: z.enum(["zones", "pickup", "cdek"]).default("zones"),
+  pickupPointId: z.string().max(64).optional(),
   paymentProvider: z.enum(["demo", "yookassa", "cod", "invoice"]).default("demo"),
   promoCode: z.string().max(40).optional(),
-  comment: z.string().max(1000).optional()
+  comment: z.string().max(1000).optional(),
+  marketingConsent: z.boolean().optional()
 });
 
 export async function POST(req: Request) {
@@ -35,12 +39,37 @@ export async function POST(req: Request) {
 
   const store = getStore();
   const settings = getSettings();
+  const customerName = sanitizeText(body.customerName, 100);
+  const address = sanitizeText(body.address, 300);
+  const comment = body.comment ? sanitizeText(body.comment, 1000) : undefined;
+  if (customerName.length < 2 || address.length < 5) {
+    return NextResponse.json({ error: "Проверьте имя и адрес: только текст без служебных символов." }, { status: 400 });
+  }
 
+  // Live stock detail + subtotal/weight from current variants (never trust client prices).
   let subtotalRub = 0;
-  for (const line of body.lines) {
+  let totalWeightGrams = 0;
+  const stockLines = body.lines.map((line) => {
     const variant = store.findVariant(line.variantId);
-    if (!variant) return NextResponse.json({ error: "Товар из корзины больше не продаётся" }, { status: 400 });
-    subtotalRub += variant.priceRub * line.qty;
+    const product = variant ? store.products.find((p) => p.id === variant.productId) : undefined;
+    if (variant) {
+      subtotalRub += variant.priceRub * line.qty;
+      totalWeightGrams += variant.weightGrams * line.qty;
+    }
+    return {
+      variantId: line.variantId,
+      qty: line.qty,
+      name: product?.name ?? line.variantId,
+      available: variant ? Math.max(0, variant.onHand - variant.reserved) : 0
+    };
+  });
+  const issues = validateCartStock(stockLines);
+  if (issues.length > 0) {
+    return NextResponse.json({
+      error: "Часть товаров закончилась, пока вы оформляли заказ:",
+      issues,
+      messages: issues.map(stockIssueMessage)
+    }, { status: 409 });
   }
 
   let discountRub = 0;
@@ -52,8 +81,42 @@ export async function POST(req: Request) {
     promoFreeShipping = promo.freeShipping;
   }
 
-  const zone = DELIVERY_ZONES.find((z) => z.id === body.deliveryZoneId);
-  const deliveryRub = body.deliveryProvider === "pickup" ? 0 : deliveryPrice(zone, subtotalRub - discountRub, settings.freeShippingFromRub, promoFreeShipping);
+  // Payment mode gate: demo-pay is unavailable once live YooKassa mode is on.
+  const liveYooKassa = settings.paymentMode === "yookassa";
+  if (liveYooKassa && body.paymentProvider === "demo") {
+    return NextResponse.json({ error: "Демо-оплата отключена: выберите онлайн-оплату ЮKassa." }, { status: 400 });
+  }
+
+  let deliveryRub = 0;
+  let deliveryZoneId = body.deliveryZoneId ?? "moscow";
+  let finalAddress = address;
+  if (body.deliveryProvider === "pickup") {
+    const point = body.pickupPointId
+      ? store.pickupPoints.find((p) => p.id === body.pickupPointId && p.active)
+      : undefined;
+    if (body.pickupPointId && !point) {
+      return NextResponse.json({ error: "Выбранный пункт выдачи недоступен" }, { status: 400 });
+    }
+    deliveryRub = 0;
+    if (point) {
+      deliveryZoneId = point.city.toLowerCase().replace(/\s+/g, "-");
+      finalAddress = `${address} · Самовывоз: ${point.address}`;
+    }
+  } else if (body.cityName) {
+    const quote = calcColdChainShipping({
+      cityName: body.cityName,
+      weightGrams: totalWeightGrams,
+      subtotalRub: subtotalRub - discountRub,
+      freeFromRub: settings.freeShippingFromRub,
+      boxRub: settings.shippingBoxRub,
+      perKgRub: settings.shippingPerKgRub
+    });
+    deliveryRub = promoFreeShipping ? 0 : quote.priceRub;
+    deliveryZoneId = quote.city ? quote.city.name.toLowerCase().replace(/\s+/g, "-") : deliveryZoneId;
+  } else {
+    const zone = DELIVERY_ZONES.find((z) => z.id === body.deliveryZoneId);
+    deliveryRub = deliveryPrice(zone, subtotalRub - discountRub, settings.freeShippingFromRub, promoFreeShipping);
+  }
 
   try {
     const order = await store.createOrder({
@@ -61,21 +124,32 @@ export async function POST(req: Request) {
       subtotalRub,
       discountRub,
       deliveryRub,
-      customerName: body.customerName,
+      customerName,
       customerPhone: phone,
       customerEmail: body.customerEmail || undefined,
-      address: body.address,
-      deliveryZoneId: body.deliveryZoneId,
+      address: finalAddress,
+      deliveryZoneId,
       deliveryProvider: body.deliveryProvider,
       paymentProvider: body.paymentProvider,
       promoCode: body.promoCode?.toUpperCase(),
-      comment: body.comment,
+      comment,
+      marketingConsent: body.marketingConsent ?? false,
       ttlMinutes: settings.reservationTtlMinutes,
       initialStatus: body.paymentProvider === "demo" ? "AWAITING_PAYMENT" : "NEW"
     });
 
-    const env = process.env as Record<string, string | undefined>;
-    const payments = paymentProviderByName(body.paymentProvider, env);
+    const mergedEnv: Record<string, string | undefined> = {
+      YOOKASSA_SHOP_ID: process.env.YOOKASSA_SHOP_ID || settings.yookassaShopId || undefined,
+      YOOKASSA_SECRET_KEY: process.env.YOOKASSA_SECRET_KEY || settings.yookassaSecretKey || undefined,
+      YOOKASSA_RETURN_URL: process.env.YOOKASSA_RETURN_URL || process.env.NEXT_PUBLIC_SITE_URL,
+      CDEK_API_URL: process.env.CDEK_API_URL,
+      CDEK_CLIENT_ID: process.env.CDEK_CLIENT_ID,
+      CDEK_CLIENT_SECRET: process.env.CDEK_CLIENT_SECRET,
+      DADATA_API_KEY: process.env.DADATA_API_KEY,
+      TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
+      SMTP_HOST: process.env.SMTP_HOST
+    };
+    const payments = paymentProviderByName(body.paymentProvider, mergedEnv);
     const payment = await payments.createPayment({
       orderId: order.id,
       amountRub: order.totalRub,
@@ -86,7 +160,6 @@ export async function POST(req: Request) {
     const stored = store.orders.find((o) => o.id === order.id);
     if (stored) stored.paymentId = payment.paymentId;
 
-    // Admin alert (best-effort; demo payment stays unpaid until confirmed).
     void notifyAdmin(orderAlertText("created", order));
 
     return NextResponse.json({

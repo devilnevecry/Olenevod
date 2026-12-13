@@ -57,10 +57,15 @@ export function CartView({ freeShippingFromRub = 7000 }: { freeShippingFromRub?:
               <p className="text-sm text-ink2">{item.label} · {item.sku}</p>
               <p className="tnum mt-1 text-sm text-ink2">{formatPrice(item.unitPriceRub)} / уп.</p>
             </div>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setQty(item.variantId, item.qty - 1)} aria-label={`Уменьшить количество: ${item.productName}`} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Minus size={16} strokeWidth={1.5} aria-hidden /></button>
-              <span className="tnum min-w-8 text-center font-semibold" aria-live="polite">{item.qty}</span>
-              <button type="button" onClick={() => setQty(item.variantId, item.qty + 1)} aria-label={`Увеличить количество: ${item.productName}`} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Plus size={16} strokeWidth={1.5} aria-hidden /></button>
+            <div>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setQty(item.variantId, item.qty - 1)} aria-label={`Уменьшить количество: ${item.productName}`} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Minus size={16} strokeWidth={1.5} aria-hidden /></button>
+                <span className="tnum min-w-8 text-center font-semibold" aria-live="polite">{item.qty}</span>
+                <button type="button" onClick={() => setQty(item.variantId, item.qty + 1)} disabled={item.maxStock !== undefined && item.qty >= item.maxStock} aria-label={`Увеличить количество: ${item.productName}`} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white disabled:cursor-not-allowed disabled:opacity-40"><Plus size={16} strokeWidth={1.5} aria-hidden /></button>
+              </div>
+              {item.maxStock !== undefined && item.qty >= item.maxStock && (
+                <p className="mt-1 text-sm font-medium text-accent" role="status">Максимум в наличии: {item.maxStock} шт.</p>
+              )}
             </div>
             <p className="tnum font-semibold">{formatPrice(item.qty * item.unitPriceRub)}</p>
             <button type="button" onClick={() => remove(item.variantId)} aria-label={`Удалить ${item.productName} из корзины`} className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-bgalt"><Trash2 size={18} strokeWidth={1.5} aria-hidden /></button>

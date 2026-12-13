@@ -4,12 +4,29 @@ import { getStore } from "@/lib/store";
 import { ProductCard } from "@/components/ProductCard";
 import { ProductArt } from "@/components/Brandmark";
 import { ProductInteractive } from "./ProductInteractive";
-import { formatPrice, type Product } from "@venison/core";
+import { formatPrice } from "@venison/core/pricing";
+import { wholesalePriceRub } from "@venison/core/wholesale";
+import type { Product } from "@venison/core/types";
+import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { getSettings } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 export function generateStaticParams() {
   return getStore().products.map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const product = getStore().products.find((p) => p.slug === slug);
+  if (!product) return { title: "Товар не найден" };
+  const minPrice = Math.min(...product.variants.map((v) => v.priceRub));
+  return pageMetadata({
+    title: `${product.name} — купить оленину с доставкой | ПСК «Оленевод»`,
+    description: `${product.shortDescription} Цена от ${minPrice} ₽, КБЖУ ${product.kcalPer100g} ккал / ${product.proteinPer100g} г белка на 100 г. Доставка в термобоксе −18 °C по России.`,
+    path: `/product/${product.slug}`
+  });
 }
 
 export default async function ProductPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -24,6 +41,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     "@type": "Product",
     name: product.name,
     description: product.shortDescription,
+    brand: { "@type": "Brand", name: "ПСК «Оленевод»" },
     offers: {
       "@type": "Offer",
       priceCurrency: "RUB",
@@ -39,9 +57,20 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     }
   };
 
+  const breadcrumbsLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Главная", item: "/" },
+      { "@type": "ListItem", position: 2, name: "Каталог", item: "/catalog" },
+      { "@type": "ListItem", position: 3, name: product.name }
+    ]
+  };
+  const wholesaleSettings = getSettings();
   return (
     <div className="mx-auto max-w-container px-4 py-12 md:py-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbsLd) }} />
       <nav aria-label="Хлебные крошки" className="text-sm text-ink2">
         <Link href="/" className="inline-flex min-h-[44px] items-center hover:text-ink">Главная</Link>
         <span aria-hidden="true"> / </span>
@@ -63,6 +92,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           <div className="mt-6">
             <ProductInteractive product={product as Product} />
           </div>
+          <p className="tnum mt-4 rounded-xl bg-bgalt px-4 py-3 text-sm">
+            Для ресторанов оптом от {wholesaleSettings.wholesaleMinKg} кг: <strong>от {formatPrice(wholesalePriceRub(Math.min(...product.variants.map((v) => v.priceRub)), wholesaleSettings.wholesaleMinKg, { minKg: wholesaleSettings.wholesaleMinKg, tier1Percent: wholesaleSettings.wholesaleTier1Percent, tier2Percent: wholesaleSettings.wholesaleTier2Percent, tier3Percent: wholesaleSettings.wholesaleTier3Percent }))}</strong> <span className="text-ink2">(−{wholesaleSettings.wholesaleTier1Percent}%)</span>{" "}
+            <Link href="/horeca" className="font-semibold text-accent hover:underline">HoReCa и счёт</Link>
+          </p>
 
           <dl className="mt-8 grid grid-cols-2 gap-4 text-sm sm:grid-cols-4">
             {[

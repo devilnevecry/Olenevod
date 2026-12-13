@@ -81,14 +81,16 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
           body: JSON.stringify({ variantId: line.variantId })
         });
         if (!res.ok) { skipped.push(line.productName); continue; }
-        const data = (await res.json()) as { variantId: string; sku: string; label: string; priceRub: number; productSlug?: string };
+        const data = (await res.json()) as { variantId: string; sku: string; label: string; priceRub: number; weightGrams?: number; available?: number; productSlug?: string };
         add({
           variantId: data.variantId,
           productSlug: data.productSlug ?? "",
           productName: line.productName,
           label: data.label,
           sku: data.sku,
-          unitPriceRub: data.priceRub
+          unitPriceRub: data.priceRub,
+          weightGrams: data.weightGrams,
+          maxStock: data.available
         }, line.qty);
         added++;
       } catch {

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { LogIn, LogOut, Package, Boxes, ListOrdered, Settings2, Tag, ScrollText, Users, AlertTriangle, Printer } from "lucide-react";
 import { formatPrice } from "@venison/core/pricing";
 import { ORDER_STATUS_LABELS, ORDER_TRANSITIONS } from "@venison/core/state-machine";
-import type { Order, OrderStatus, Product, Settings, Variant } from "@venison/core/types";
+import type { HorecaLead, Order, OrderStatus, PickupPoint, Product, Settings, Variant } from "@venison/core/types";
+import { CITIES } from "@venison/core/cities";
 
 interface Overview {
   ordersCount: number;
@@ -18,6 +19,8 @@ interface Overview {
   admins: Array<{ email: string; name: string; role: string }>;
   audit: Array<{ id: string; actor: string; action: string; meta?: string; createdAt: string }>;
   waitlist: Array<{ id: string; variantId: string; phone: string; notified: boolean }>;
+  pickupPoints: PickupPoint[];
+  horecaLeads: HorecaLead[];
 }
 
 type Tab = "orders" | "stock" | "catalog" | "settings" | "promos" | "audit";
@@ -127,6 +130,14 @@ export function AdminClient() {
 
   return (
     <div>
+      <p className="mb-5 flex items-start gap-3 rounded-card border border-line bg-bgalt px-5 py-4 text-sm" role="note">
+        <AlertTriangle size={20} strokeWidth={1.5} aria-hidden className="mt-0.5 shrink-0 text-accent" />
+        <span>
+          <strong>Перед публичным запуском</strong> подайте уведомление оператора персональных данных в Роскомнадзор:{" "}
+          <a className="font-semibold text-accent hover:underline" href="https://pd.rkn.gov.ru/operators-registry/notification/form/" target="_blank" rel="noreferrer">pd.rkn.gov.ru</a>.
+          {" "}Страницы «Политика» (/privacy) и «Согласие» (/consent) уже опубликованы и берут реквизиты из настроек.
+        </span>
+      </p>
       {me.usingDefaultCredentials && (
         <p className="mb-5 flex items-start gap-3 rounded-card border border-accent bg-white px-5 py-4 text-accent" role="alert">
           <AlertTriangle size={22} strokeWidth={1.5} aria-hidden className="mt-0.5 shrink-0" />
@@ -209,6 +220,20 @@ export function AdminClient() {
                   {data.audit.length === 0 && <li className="text-ink2">Журнал пуст.</li>}
                 </ul>
               </div>
+            </section>
+          )}
+          {tab === "audit" && (
+            <section className="card mt-6 p-5" aria-label="HoReCa заявки">
+              <h3 className="font-bold">HoReCa-заявки ({data.horecaLeads.length})</h3>
+              <ul className="mt-3 space-y-2 text-sm">
+                {[...data.horecaLeads].reverse().map((l) => (
+                  <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                    <span><strong>{l.number}</strong> · {l.companyName} (ИНН {l.inn}) · {l.estimatedWeightKg} кг · скидка {l.discountPercent}% · {l.city} · {l.phone} · статус {l.status}</span>
+                    <a href={`/api/horeca/invoice?token=${l.token}`} className="font-semibold text-accent hover:underline">Счёт</a>
+                  </li>
+                ))}
+                {data.horecaLeads.length === 0 && <li className="text-ink2">Заявок пока нет. Форма — на странице /horeca.</li>}
+              </ul>
             </section>
           )}
         </>
@@ -442,10 +467,22 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
     <section className="mt-6 grid gap-6 lg:grid-cols-2" aria-label="Настройки">
       <div className="card p-5">
         <h3 className="font-bold">Магазин и реквизиты</h3>
+        <div className="mt-3 rounded-xl bg-bgalt px-4 py-3 text-sm leading-relaxed">
+          <p><strong>Продавец:</strong> ПСК «Оленевод» (юрлицо) — основной режим: все товары кооператива продаются по реквизитам ПСК (ИНН/ОГРН выше), документы закрываются от имени кооператива.</p>
+          <p className="mt-2"><strong>Самозанятый / НПД</strong> (422-ФЗ «О проведении эксперимента по установлению специального налогового режима „Налог на профессиональный доход“»): режим применим только к собственной продукции самозанятого и не может использоваться для перепродажи товаров ПСК. Для продукции кооператива всегда используйте режим ПСК.</p>
+          <div className="mt-3">
+            <label htmlFor="set-seller-mode" className="field-label">Режим продавца на сайте</label>
+            <select id="set-seller-mode" className="input" value={form.sellerMode} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, sellerMode: e.target.value as Settings["sellerMode"] }))}>
+              <option value="psk">ПСК «Оленевод» — продавец кооператива (рекомендуется)</option>
+              <option value="self-employed">Самозанятый / НПД (только собственная продукция физлица)</option>
+            </select>
+          </div>
+        </div>
         {!isOwner && <p className="mt-2 text-sm text-accent">Настройки меняет только владелец (OWNER).</p>}
         <div className="mt-4 grid gap-3">
           {([
             ["brand", "Бренд"], ["legalName", "Юридическое название"], ["inn", "ИНН"], ["ogrn", "ОГРН"],
+            ["kpp", "КПП"], ["okpo", "ОКПО"], ["chairman", "Председатель"],
             ["address", "Юридический адрес"], ["phone", "Телефон"], ["email", "Email"]
           ] as Array<[keyof Settings, string]>).map(([key, label]) => (
             <div key={key}>
@@ -461,6 +498,53 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
           <div>
             <label htmlFor="set-metrika" className="field-label">Яндекс.Метрика ID (необязательно)</label>
             <input id="set-metrika" className="input" value={form.yandexMetrikaId} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, yandexMetrikaId: e.target.value }))} />
+          </div>
+          <div className="border-t border-line pt-4">
+            <h4 className="font-bold">Соцсети (только российские платформы)</h4>
+            <p className="mt-1 text-sm text-ink2">Пустое поле скрывает ссылку. Instagram/Facebook/Meta не поддерживаются.</p>
+            <div className="mt-3 grid gap-3">
+              {([
+                ["socialVk", "ВКонтакте"], ["socialTelegramChannel", "Telegram-канал"], ["socialTelegramBot", "Telegram-бот магазина"],
+                ["socialMax", "MAX"], ["socialDzen", "Дзен"], ["socialRutube", "Rutube"]
+              ] as Array<[keyof Settings, string]>).map(([key, label]) => (
+                <div key={key}>
+                  <label htmlFor={`set-${key}`} className="field-label">{label}</label>
+                  <input id={`set-${key}`} className="input" value={String(form[key] ?? "")} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))} />
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-line pt-4">
+            <h4 className="font-bold">Оплата: ЮKassa и режимы</h4>
+            <div className="mt-3 grid gap-3">
+              <div>
+                <label htmlFor="set-payment-mode" className="field-label">Режим оплаты</label>
+                <select id="set-payment-mode" className="input" value={form.paymentMode} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, paymentMode: e.target.value as Settings["paymentMode"] }))}>
+                  <option value="demo">Демо (без ключей, PAYMENT_MODE=demo)</option>
+                  <option value="yookassa">ЮKassa live — карты, СБП, SberPay, T-Pay</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="set-yk-shop" className="field-label">ЮKassa Shop ID</label>
+                <input id="set-yk-shop" className="input" value={form.yookassaShopId} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, yookassaShopId: e.target.value }))} />
+              </div>
+              <div>
+                <label htmlFor="set-yk-secret" className="field-label">ЮKassa секретный ключ</label>
+                <input id="set-yk-secret" type="password" className="input" placeholder={form.yookassaSecretKey ? "Задан — оставьте «***», чтобы не менять" : "Секретный ключ магазина"} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, yookassaSecretKey: e.target.value }))} />
+                <p className="mt-1 text-xs text-ink2">Ключ можно также задать в `.env`: `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, `PAYMENT_MODE=yookassa`.</p>
+              </div>
+            </div>
+          </div>
+          <div className="border-t border-line pt-4">
+            <h4 className="font-bold">Доставка и опт</h4>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div><label htmlFor="set-box" className="field-label">Термобокс, ₽</label><input id="set-box" type="number" className="input" value={form.shippingBoxRub} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, shippingBoxRub: Number(e.target.value) }))} /></div>
+              <div><label htmlFor="set-perkg" className="field-label">Доставка за кг, ₽</label><input id="set-perkg" type="number" className="input" value={form.shippingPerKgRub} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, shippingPerKgRub: Number(e.target.value) }))} /></div>
+              <div><label htmlFor="set-wmin" className="field-label">Опт минимум, кг</label><input id="set-wmin" type="number" className="input" value={form.wholesaleMinKg} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, wholesaleMinKg: Number(e.target.value) }))} /></div>
+              <div><label htmlFor="set-w1" className="field-label">Опт тир 1, %</label><input id="set-w1" type="number" className="input" value={form.wholesaleTier1Percent} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, wholesaleTier1Percent: Number(e.target.value) }))} /></div>
+              <div><label htmlFor="set-w2" className="field-label">Опт тир 2, %</label><input id="set-w2" type="number" className="input" value={form.wholesaleTier2Percent} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, wholesaleTier2Percent: Number(e.target.value) }))} /></div>
+              <div><label htmlFor="set-w3" className="field-label">Опт тир 3, %</label><input id="set-w3" type="number" className="input" value={form.wholesaleTier3Percent} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, wholesaleTier3Percent: Number(e.target.value) }))} /></div>
+            </div>
           </div>
           <button type="button" className="btn btn-accent" disabled={!isOwner} onClick={() => void onAct(() => apiJson("/api/admin/settings", { method: "PATCH", body: JSON.stringify(form) }), "Настройки сохранены")}>Сохранить настройки</button>
           <button type="button" className="btn btn-ghost" onClick={() => void onAct(() => apiJson("/api/admin/telegram-test", { method: "POST", body: "{}" }), "Тестовое сообщение отправлено (или записано в демо-лог)")}>
@@ -486,13 +570,15 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
             <button type="button" className="btn btn-dark" onClick={() => void onAct(() => apiJson("/api/admin/staff", { method: "POST", body: JSON.stringify(staff) }), "Сотрудник создан")}>Добавить сотрудника</button>
           </div>
         ) : <p className="mt-3 text-sm text-ink2">Создавать сотрудников может только владелец.</p>}
+        <PickupPointsBlock points={data.pickupPoints} onAct={onAct} />
         <div className="mt-6 border-t border-line pt-4">
           <h4 className="font-bold">Юридические страницы</h4>
           <p className="mt-1 text-sm text-ink2">Шаблоны оферты, политики и доставки лежат в базе (таблица Page) и помечены плашкой «Проверьте у юриста». Редактируйте их в CMS-разделе продакшена.</p>
           <p className="mt-2 text-sm">
-            <Link href="/info/offer" className="font-semibold text-accent hover:underline">Оферта</Link> ·{" "}
-            <Link href="/info/privacy" className="font-semibold text-accent hover:underline">Конфиденциальность</Link> ·{" "}
-            <Link href="/info/delivery" className="font-semibold text-accent hover:underline">Доставка и возврат</Link>
+            <Link href="/offer" className="font-semibold text-accent hover:underline">Оферта</Link> ·{" "}
+            <Link href="/privacy" className="font-semibold text-accent hover:underline">Конфиденциальность</Link> ·{" "}
+            <Link href="/consent" className="font-semibold text-accent hover:underline">Согласие</Link> ·{" "}
+            <Link href="/delivery" className="font-semibold text-accent hover:underline">Доставка и возврат</Link>
           </p>
         </div>
       </div>
@@ -543,5 +629,44 @@ function PromosTab({ onAct }: { onAct: (fn: () => Promise<unknown>, msg: string)
         </ul>
       </div>
     </section>
+  );
+}
+
+
+function PickupPointsBlock({ points, onAct }: { points: PickupPoint[]; onAct: (fn: () => Promise<unknown>, msg: string) => Promise<void> }) {
+  const [form, setForm] = useState({ city: "Воркута", name: "", address: "", note: "", active: true });
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <h4 className="font-bold">Пункты выдачи и самовывоза</h4>
+      <p className="mt-1 text-sm text-ink2">Новые города добавляются здесь без кода. Неактивные шаблоны (Сыктывкар, Москва, Санкт-Петербург) включаются одной кнопкой.</p>
+      <ul className="mt-3 space-y-2 text-sm">
+        {[...points].sort((a, b) => a.sort - b.sort).map((p) => (
+          <li key={p.id} className="flex items-center justify-between gap-3 border-b border-line pb-2">
+            <span><strong>{p.city}</strong> — {p.name} <span className="text-ink2">· {p.address}</span> {!p.active && <span className="font-semibold text-accent">(выключена)</span>}</span>
+            <button
+              type="button"
+              className="btn btn-ghost shrink-0 !px-3"
+              onClick={() => void onAct(() => apiJson("/api/admin/pickup-points", { method: "PATCH", body: JSON.stringify({ id: p.id, active: !p.active }) }), p.active ? "Точка выключена" : "Точка включена")}
+            >
+              {p.active ? "Выключить" : "Включить"}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4 grid gap-3">
+        <div>
+          <label htmlFor="pp-city" className="field-label">Город</label>
+          <input id="pp-city" className="input" list="pp-city-list" value={form.city} onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))} />
+          <datalist id="pp-city-list">{CITIES.map((c) => <option key={c.name} value={c.name} />)}</datalist>
+        </div>
+        <div><label htmlFor="pp-name" className="field-label">Название точки</label><input id="pp-name" className="input" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Фирменный магазин" /></div>
+        <div><label htmlFor="pp-address" className="field-label">Адрес</label><input id="pp-address" className="input" value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))} placeholder="г. Воркута, ул. Ленина, 49" /></div>
+        <div><label htmlFor="pp-note" className="field-label">Примечание</label><input id="pp-note" className="input" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} /></div>
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm font-medium">
+          <input type="checkbox" className="h-5 w-5 accent-[#9B2D3A]" checked={form.active} onChange={(e) => setForm((f) => ({ ...f, active: e.target.checked }))} /> Активна сразу
+        </label>
+        <button type="button" className="btn btn-dark" onClick={() => void onAct(() => apiJson("/api/admin/pickup-points", { method: "POST", body: JSON.stringify(form) }), "Точка выдачи добавлена")}>Добавить точку</button>
+      </div>
+    </div>
   );
 }

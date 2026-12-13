@@ -25,9 +25,29 @@ export function generateMetadata(): Metadata {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const s = getSettings();
+  const orgLd = {
+    "@context": "https://schema.org",
+    "@type": ["Organization", "LocalBusiness"],
+    name: s.legalName,
+    brand: s.brand,
+    taxID: s.inn,
+    identifier: s.ogrn,
+    address: {
+      "@type": "PostalAddress",
+      postalCode: "169905",
+      addressCountry: "RU",
+      addressRegion: "Республика Коми",
+      addressLocality: "Воркута",
+      streetAddress: "ул. Оленьсовхозная, д. 8"
+    },
+    geo: { "@type": "GeoCoordinates", latitude: 67.4989, longitude: 64.0423 },
+    email: s.email,
+    telephone: s.phone
+  };
   return (
     <html lang="ru">
       <body>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgLd) }} />
         <CartProvider>
           <Header brand={s.brand} />
           <main>{children}</main>
