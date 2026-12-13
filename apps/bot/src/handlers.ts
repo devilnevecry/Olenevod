@@ -1,3 +1,4 @@
+import { categoryBannerPng, productPhotoPng } from "./productImage.js";
 import {
   CATEGORIES, DELIVERY_ZONES, ORDER_STATUS_LABELS, Store,
   calcColdChainShipping, deliveryPrice, formatPrice, normalizePhone, validatePromo, YooKassaPaymentProvider,
@@ -24,6 +25,7 @@ export interface BotSession {
   pendingAddress?: string;
   pendingZoneId?: string;
   pendingCheckout?: { zoneId: string; payment: string };
+  pdAgreed?: boolean;
 }
 
 
@@ -77,8 +79,9 @@ export class BotHandlers {
       await ctx.reply("Код входа недействителен или уже использован. Создайте новый код на сайте.");
       return;
     }
+    const siteBase = (this.opts.siteUrl ?? "").replace(/\/$/, "");
     await ctx.reply(
-      "Здравствуйте! Это «Тайга» — оленина с доставкой по России.\nВыберите раздел ниже: каталог, корзина или ваши заказы.",
+      `Здравствуйте! Это ПСК «Оленевод» — оленина из Воркуты с доставкой по России.\n\nНажимая кнопки меню и оформляя заказ, вы соглашаетесь на обработку персональных данных: имя, телефон и адрес используются для оформления и доставки заказа, передаются курьерской службе и платёжному оператору только для исполнения заказа и хранятся на серверах в России. Подробнее: ${siteBase ? `${siteBase}/privacy` : "/privacy"} и ${siteBase ? `${siteBase}/consent` : "/consent"}.\n\nВыберите раздел ниже: каталог, корзина или ваши заказы.`,
       [
         [{ text: "Каталог", callback_data: "cat:root" }],
         [{ text: "Корзина", callback_data: "cart" }, { text: "Мои заказы", callback_data: "myorders" }],
@@ -118,10 +121,11 @@ export class BotHandlers {
     const text = `${cat?.name ?? "Каталог"}:\n${this.productListText(products.slice(0, 20))}`;
     if (ctx.sendPhoto) {
       try {
-        const { categoryBannerPng } = await import("./productImage.js");
         await ctx.sendPhoto(await categoryBannerPng(slug, cat?.name ?? "Каталог"), text, buttons);
         return;
-      } catch { /* fall through to text */ }
+      } catch (e) {
+        console.warn("[bot] category photo failed, falling back to text:", e instanceof Error ? e.message : e);
+      }
     }
     await this.send(ctx, text, buttons);
   }
@@ -157,10 +161,11 @@ export class BotHandlers {
     const caption = `${product.name}\n${product.shortDescription}\n${stockLines.join("\n")}\nКБЖУ на 100 г: ${product.kcalPer100g} ккал, белок ${product.proteinPer100g} г, жир ${product.fatPer100g} г.\nСостав: ${product.composition}. Хранение: ${product.storageTemp}, срок ${product.shelfLifeDays} дн.`;
     if (ctx.sendPhoto) {
       try {
-        const { productPhotoPng } = await import("./productImage.js");
         await ctx.sendPhoto(await productPhotoPng(product.slug, product.name), caption, buttons);
         return;
-      } catch { /* fall through to text */ }
+      } catch (e) {
+        console.warn("[bot] product photo failed, falling back to text:", e instanceof Error ? e.message : e);
+      }
     }
     await this.send(ctx, caption, buttons);
   }
@@ -236,6 +241,18 @@ export class BotHandlers {
       return;
     }
     const s = this.session(ctx);
+    if (!s.pdAgreed) {
+      const siteBase = (this.opts.siteUrl ?? "").replace(/\/$/, "");
+      await ctx.reply(
+        "Согласие на обработку персональных данных\n\nОформляя заказ, вы передаёте нам имя, телефон и адрес доставки. Эти данные нужны, чтобы связаться с вами и доставить заказ: они передаются курьерской службе и платёжному оператору (ЮKassa) только для исполнения заказа, хранятся на серверах в России и удаляются после исполнения заказа и сроков учёта. Маркетинговых рассылок без отдельного согласия не будет.\n\nПолный текст: Политика конфиденциальности и Согласие на обработку ПДн на сайте." +
+          (siteBase ? ` ${siteBase}/privacy` : ""),
+        [
+          [{ text: "Соглашаюсь на обработку ПДн", callback_data: "pd:agree" }],
+          [{ text: "Не соглашаюсь", callback_data: "pd:decline" }]
+        ]
+      );
+      return;
+    }
     s.step = "await_name";
     await ctx.reply("Оформление заказа. Как к вам обращаться? Напишите имя сообщением.");
   }
@@ -542,6 +559,16 @@ export class BotHandlers {
       }
       if (data.startsWith("add:")) return this.addToCart(ctx, data.slice(4));
       if (data.startsWith("wait:")) return this.joinWaitlist(ctx, data.slice(5));
+      if (data === "pd:agree") {
+        this.session(ctx).pdAgreed = true;
+        await ctx.answerCallback?.("Согласие принято");
+        return this.startCheckout(ctx);
+      }
+      if (data === "pd:decline") {
+        await ctx.answerCallback?.("Согласие не дано");
+        await ctx.reply("Поняли. Без согласия на обработку персональных данных мы не сможем оформить доставку. Если передумаете — нажмите «Оформить заказ» ещё раз и согласитесь. Политика: " + ((this.opts.siteUrl ?? "").replace(/\/$/, "") + "/privacy"));
+        return;
+      }
       if (data === "checkout") return this.startCheckout(ctx);
       if (data.startsWith("zone:")) {
         const s = this.session(ctx);

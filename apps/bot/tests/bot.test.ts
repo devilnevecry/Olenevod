@@ -53,6 +53,8 @@ describe("bot shopping flow", () => {
     expect(ctx.lastText()).toContain("Итого товары");
 
     await handlers.handleCallback(ctx, "checkout");
+    expect(ctx.lastText()).toContain("Согласие на обработку персональных данных");
+    await handlers.handleCallback(ctx, "pd:agree");
     await handlers.handleText(ctx, "Иван");
     await handlers.handleText(ctx, "8 900 123-45-67");
     await handlers.handleText(ctx, "Москва, Тверская, 1, кв. 5");
@@ -94,11 +96,34 @@ describe("bot shopping flow", () => {
     const variant = store.products[0].variants[0];
     await handlers.handleCallback(ctx, `add:${variant.id}`);
     await handlers.handleCallback(ctx, "checkout");
+    expect(ctx.lastText()).toContain("Согласие на обработку персональных данных");
+    await handlers.handleCallback(ctx, "pd:agree");
     await handlers.handleText(ctx, "Иван");
     expect(ctx.contactPrompts.length).toBeGreaterThan(0);
     await handlers.handleContact(ctx, "+7 (900) 123-45-67");
     expect(ctx.lastText()).toContain("Выберите регион доставки");
     expect(store.orders.length).toBe(0);
+  });
+
+  it("PD consent decline blocks checkout", async () => {
+    const { store, handlers } = setup();
+    const ctx = new FakeCtx(41);
+    await handlers.handleCallback(ctx, `add:${store.products[0].variants[0].id}`);
+    await handlers.handleCallback(ctx, "checkout");
+    expect(ctx.lastText()).toContain("Согласие на обработку персональных данных");
+    await handlers.handleCallback(ctx, "pd:decline");
+    expect(ctx.lastText()).toContain("Без согласия");
+    // name step must not have started: plain text goes to support relay, not checkout
+    await handlers.handleText(ctx, "Иван");
+    expect(ctx.lastText()).not.toContain("Нажмите кнопку");
+  });
+
+  it("photo failure falls back to text card", async () => {
+    const { handlers } = setup();
+    const ctx = new FakeCtx(42);
+    ctx.sendPhoto = async () => { throw new Error("Invalid file"); };
+    await handlers.handleCallback(ctx, "prod:steak-medalion");
+    expect(ctx.lastText()).toContain("КБЖУ");
   });
 
   it("stale/unknown callbacks never crash", async () => {

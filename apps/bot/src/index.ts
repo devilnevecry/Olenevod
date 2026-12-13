@@ -1,4 +1,4 @@
-import { Bot, webhookCallback } from "grammy";
+import { Bot, InputFile, webhookCallback } from "grammy";
 import { createServer } from "node:http";
 import { PROMO_CODES, Store, Notifier } from "@venison/core";
 import { BotHandlers, type BotContextLike } from "./handlers.js";
@@ -55,7 +55,8 @@ function toCtx(ctx: GrammyCtx): BotContextLike {
     },
     answerCallback: async (text) => { await ctx.answerCallbackQuery(text); },
     sendPhoto: async (photo, caption, buttons) => {
-      await ctx.replyWithPhoto(Buffer.from(photo), {
+      // grammY requires InputFile for binary uploads — a raw Buffer is rejected.
+      await ctx.replyWithPhoto(new InputFile(Buffer.from(photo)), {
         caption,
         reply_markup: buttons ? { inline_keyboard: buttons } : undefined
       });
