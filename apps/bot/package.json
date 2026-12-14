@@ -13,7 +13,7 @@
   "dependencies": {
     "@venison/core": "*",
     "grammy": "1.36.3",
-    "sharp": "0.34.3"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@types/node": "22.18.0",
