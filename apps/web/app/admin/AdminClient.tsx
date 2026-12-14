@@ -541,6 +541,12 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
             </div>
           </div>
           <div className="border-t border-line pt-4">
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-3 text-sm font-medium">
+              <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 accent-[#9B2D3A]" checked={Boolean(form.localPilot)} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, localPilot: e.target.checked }))} />
+              <span>Пилотный запуск: продаём только в Воркуте (самовывоз + курьер по городу), заказы из других городов чекаут не примет. Выключите после запуска доставки по России.</span>
+            </label>
+          </div>
+          <div className="border-t border-line pt-4">
             <h4 className="font-bold">Доставка и опт</h4>
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div><label htmlFor="set-box" className="field-label">Термобокс, ₽</label><input id="set-box" type="number" className="input" value={form.shippingBoxRub} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, shippingBoxRub: Number(e.target.value) }))} /></div>

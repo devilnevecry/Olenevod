@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { hashPasswordArgon2 } from "@/lib/passwords";
-import { getState, addAudit } from "@/lib/store";
+import { getState, addAudit, saveServerState } from "@/lib/store";
 import { requireAdmin, unauthorized } from "../guard";
 
 const schema = z.object({
@@ -24,6 +24,7 @@ export async function POST(req: Request) {
     email: parsed.data.email, name: parsed.data.name, role: parsed.data.role,
     passwordHash: await hashPasswordArgon2(parsed.data.password)
   });
+  saveServerState();
   addAudit(session.email, "Сотрудник создан", parsed.data.email);
   return NextResponse.json({ ok: true }, { status: 201 });
 }

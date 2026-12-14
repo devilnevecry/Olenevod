@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { PROMO_CODES, addAudit } from "@/lib/store";
+import { PROMO_CODES, addAudit, saveServerState } from "@/lib/store";
 import { requireAdmin, unauthorized } from "../guard";
 
 export async function GET(req: Request) {
@@ -27,6 +27,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Промокод уже существует" }, { status: 409 });
   }
   PROMO_CODES.push({ code, type: parsed.data.type, value: parsed.data.value, minOrderRub: parsed.data.minOrderRub, active: parsed.data.active });
+  saveServerState();
   addAudit(session.email, "Промокод создан", code);
   return NextResponse.json({ ok: true }, { status: 201 });
 }

@@ -65,7 +65,8 @@ export const DEFAULT_SETTINGS: Settings = {
   wholesaleMinKg: 15,
   wholesaleTier1Percent: 12,
   wholesaleTier2Percent: 18,
-  wholesaleTier3Percent: 25
+  wholesaleTier3Percent: 25,
+  localPilot: false
 };
 
 type P = Omit<Product, "variants"> & { variants: Array<Omit<Product["variants"][number], "productId">> };

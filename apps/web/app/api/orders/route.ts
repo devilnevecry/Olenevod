@@ -87,6 +87,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Демо-оплата отключена: выберите онлайн-оплату ЮKassa." }, { status: 400 });
   }
 
+  if (settings.localPilot && body.cityName && body.cityName.trim().toLowerCase() !== "воркута") {
+    return NextResponse.json({ error: "На пилотном этапе продаём только в Воркуте (самовывоз и курьер по городу)." }, { status: 400 });
+  }
+
   let deliveryRub = 0;
   let deliveryZoneId = body.deliveryZoneId ?? "moscow";
   let finalAddress = address;
@@ -96,6 +100,9 @@ export async function POST(req: Request) {
       : undefined;
     if (body.pickupPointId && !point) {
       return NextResponse.json({ error: "Выбранный пункт выдачи недоступен" }, { status: 400 });
+    }
+    if (settings.localPilot && point && point.city.toLowerCase() !== "воркута") {
+      return NextResponse.json({ error: "На пилотном этапе доступен только самовывоз в Воркуте." }, { status: 400 });
     }
     deliveryRub = 0;
     if (point) {
@@ -161,6 +168,12 @@ export async function POST(req: Request) {
     if (stored) stored.paymentId = payment.paymentId;
 
     void notifyAdmin(orderAlertText("created", order));
+    const lowAfter = stockLines
+      .map((l) => ({ name: l.name, left: l.available - l.qty }))
+      .filter((l) => l.left <= settings.lowStockThreshold);
+    if (lowAfter.length > 0) {
+      void notifyAdmin(`${settings.brand}: низкий остаток после заказа ${order.number}: ${lowAfter.map((l) => `${l.name} — ${l.left} шт.`).join(", ")}`);
+    }
 
     return NextResponse.json({
       ok: true,

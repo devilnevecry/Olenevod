@@ -37,10 +37,12 @@ services:
       CDEK_CLIENT_SECRET: ${CDEK_CLIENT_SECRET:-}
       DADATA_API_KEY: ${DADATA_API_KEY:-}
       DEV_CONFIRM_ENABLED: "false"
+      DATA_FILE: /app/data/store.json
     ports:
       - "3000:3000"
     volumes:
       - web-uploads:/app/apps/web/public/uploads
+      - web-data:/app/data
     depends_on:
       db:
         condition: service_healthy
@@ -79,3 +81,4 @@ services:
 volumes:
   db-data:
   web-uploads:
+  web-data:

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, Snowflake, Star, Thermometer, Truck } from "lucide-react";
-import { getStore, CATEGORIES, FAQ_ITEMS, REVIEWS } from "@/lib/store";
+import { getStore, getSettings, CATEGORIES, FAQ_ITEMS, REVIEWS } from "@/lib/store";
 import { ProductCard } from "@/components/ProductCard";
 import { Brandmark } from "@/components/Brandmark";
 import { Reveal } from "@/components/Reveal";
@@ -31,6 +31,12 @@ export default function HomePage() {
           acceptedAnswer: { "@type": "Answer", text: f.answer }
         }))
       }) }} />
+      {getSettings().localPilot && (
+        <p className="bg-accent px-4 py-2.5 text-center text-sm font-medium text-white" role="status">
+          Пилотный запуск: пока продаём и выдаём заказы только в Воркуте — самовывоз и курьер по городу.
+        </p>
+      )}
+
       {/* Hero */}
       <section className="bg-dark text-white">
         <div className="mx-auto grid max-w-container items-center gap-10 px-4 py-20 md:grid-cols-2 md:py-32">

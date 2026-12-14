@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getSettings, addAudit } from "@/lib/store";
+import { getSettings, addAudit, saveServerState } from "@/lib/store";
 import { requireAdmin, unauthorized } from "../guard";
 
 const schema = z.object({
@@ -34,7 +34,8 @@ const schema = z.object({
   wholesaleMinKg: z.number().int().min(1).max(100000).optional(),
   wholesaleTier1Percent: z.number().int().min(0).max(90).optional(),
   wholesaleTier2Percent: z.number().int().min(0).max(90).optional(),
-  wholesaleTier3Percent: z.number().int().min(0).max(90).optional()
+  wholesaleTier3Percent: z.number().int().min(0).max(90).optional(),
+  localPilot: z.boolean().optional()
 });
 
 export async function PATCH(req: Request) {
@@ -45,6 +46,7 @@ export async function PATCH(req: Request) {
   const { yookassaSecretKey, ...rest } = parsed.data;
   Object.assign(getSettings(), rest);
   if (yookassaSecretKey && yookassaSecretKey !== "***") getSettings().yookassaSecretKey = yookassaSecretKey;
+  saveServerState();
   addAudit(session.email, "Настройки магазина обновлены");
   return NextResponse.json({ ok: true, settings: getSettings() });
 }

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type {
   HorecaLead, LoginCode, Order, OrderEvent, OrderStatus, PickupPoint, Product, StockMovement, Variant, WaitlistEntry
 } from "./types.js";
@@ -37,6 +39,16 @@ function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) as T; }
  * Production (Postgres/Prisma) uses the same conditional update inside a
  * transaction — see packages/db/src/index.ts.
  */
+export interface StoreSnapshot {
+  products: Product[];
+  orders: Order[];
+  movements: StockMovement[];
+  waitlist: WaitlistEntry[];
+  loginCodes: LoginCode[];
+  pickupPoints: PickupPoint[];
+  horecaLeads: HorecaLead[];
+}
+
 export class Store {
   products: Product[];
   orders: Order[] = [];
@@ -46,10 +58,51 @@ export class Store {
   pickupPoints: PickupPoint[];
   horecaLeads: HorecaLead[] = [];
   private queues = new Map<string, Promise<unknown>>();
+  private persistFile?: string;
 
-  constructor(seedProducts: Product[] = PRODUCTS, seedPickupPoints: PickupPoint[] = PICKUP_POINTS) {
+  /**
+   * Optional JSON file persistence for pilot deployments (single-process):
+   * when persistFile is set, the full store snapshot is written atomically
+   * (tmp + rename) after every mutation and loaded on boot, so orders and
+   * stock survive web restarts without a database. Not multi-process safe:
+   * bot/worker keep their own stores (see docs/DEPLOY.md).
+   */
+  constructor(seedProducts: Product[] = PRODUCTS, seedPickupPoints: PickupPoint[] = PICKUP_POINTS, opts?: { persistFile?: string }) {
     this.products = clone(seedProducts);
     this.pickupPoints = clone(seedPickupPoints);
+    this.persistFile = opts?.persistFile;
+    if (this.persistFile && existsSync(this.persistFile)) {
+      try {
+        const snap = JSON.parse(readFileSync(this.persistFile, "utf-8")) as Partial<StoreSnapshot>;
+        if (Array.isArray(snap.products) && snap.products.length > 0) this.products = snap.products;
+        if (Array.isArray(snap.orders)) this.orders = snap.orders;
+        if (Array.isArray(snap.movements)) this.movements = snap.movements;
+        if (Array.isArray(snap.waitlist)) this.waitlist = snap.waitlist;
+        if (Array.isArray(snap.loginCodes)) this.loginCodes = snap.loginCodes;
+        if (Array.isArray(snap.pickupPoints) && snap.pickupPoints.length > 0) this.pickupPoints = snap.pickupPoints;
+        if (Array.isArray(snap.horecaLeads)) this.horecaLeads = snap.horecaLeads;
+      } catch (e) {
+        console.error("[store] persistence load failed, starting from seed:", e instanceof Error ? e.message : e);
+      }
+    }
+  }
+
+  persist(): void {
+    if (!this.persistFile) return;
+    try {
+      const snap: StoreSnapshot = {
+        products: this.products, orders: this.orders, movements: this.movements,
+        waitlist: this.waitlist, loginCodes: this.loginCodes,
+        pickupPoints: this.pickupPoints, horecaLeads: this.horecaLeads
+      };
+      const dir = dirname(this.persistFile);
+      mkdirSync(dir, { recursive: true });
+      const tmp = `${this.persistFile}.tmp`;
+      writeFileSync(tmp, JSON.stringify(snap));
+      renameSync(tmp, this.persistFile);
+    } catch (e) {
+      console.error("[store] persistence write failed:", e instanceof Error ? e.message : e);
+    }
   }
 
   activePickupPoints(city?: string): PickupPoint[] {
@@ -62,6 +115,7 @@ export class Store {
   addPickupPoint(input: Omit<PickupPoint, "id">): PickupPoint {
     const point: PickupPoint = { ...input, id: randomUUID() };
     this.pickupPoints.push(point);
+    this.persist();
     return clone(point);
   }
 
@@ -69,6 +123,7 @@ export class Store {
     const point = this.pickupPoints.find((p) => p.id === id);
     if (!point) return undefined;
     point.active = active;
+    this.persist();
     return clone(point);
   }
 
@@ -82,6 +137,7 @@ export class Store {
       createdAt: new Date().toISOString()
     };
     this.horecaLeads.push(lead);
+    this.persist();
     return clone(lead);
   }
 
@@ -201,6 +257,7 @@ export class Store {
       if (m) m.orderId = order.id;
     }
     this.addEvent(order, "system", "Заказ создан, товар зарезервирован", order.status);
+    this.persist();
     return clone(order);
   }
 
@@ -226,6 +283,7 @@ export class Store {
       fromStatus: from, toStatus: to, createdAt: new Date().toISOString()
     };
     order.events.push(ev);
+    this.persist();
     return clone(order);
   }
 
@@ -244,6 +302,7 @@ export class Store {
     order.reservedCommitted = true;
     order.reservationExpiresAt = undefined;
     this.addEvent(order, actor, "Резерв подтверждён (продажа)");
+    this.persist();
     return clone(order);
   }
 
@@ -260,6 +319,7 @@ export class Store {
     order.reservedCommitted = true; // reservation no longer active
     order.reservationExpiresAt = undefined;
     this.addEvent(order, actor, `Резерв освобождён (${reason})`);
+    this.persist();
     return clone(order);
   }
 
@@ -288,6 +348,7 @@ export class Store {
     if (batch) v.batch = batch;
     this.logMovement({ variantId, type: "RECEIPT", qty, batch });
     this.notifyWaitlist(variantId);
+    this.persist();
     return clone(v);
   }
 
@@ -296,6 +357,7 @@ export class Store {
     if (qty <= 0 || qty > v.onHand - v.reserved) throw new Error("Нельзя списать больше свободного остатка");
     v.onHand -= qty;
     this.logMovement({ variantId, type: "WRITE_OFF", qty, reason, batch: v.batch });
+    this.persist();
     return clone(v);
   }
 
@@ -306,6 +368,7 @@ export class Store {
     v.onHand = next;
     this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason, batch: v.batch });
     if (delta > 0) this.notifyWaitlist(variantId);
+    this.persist();
     return clone(v);
   }
 
@@ -316,6 +379,7 @@ export class Store {
     v.onHand = countedOnHand;
     this.logMovement({ variantId, type: "ADJUSTMENT", qty: delta, reason: "Инвентаризация", batch: v.batch });
     if (delta > 0) this.notifyWaitlist(variantId);
+    this.persist();
     return clone(v);
   }
 
@@ -324,6 +388,7 @@ export class Store {
     v.onHand += qty;
     this.logMovement({ variantId, type: "RETURN", qty, reason, batch: v.batch });
     this.notifyWaitlist(variantId);
+    this.persist();
     return clone(v);
   }
 
@@ -337,6 +402,7 @@ export class Store {
     this.mustVariant(variantId);
     const entry: WaitlistEntry = { id: randomUUID(), variantId, phone, notified: false, createdAt: new Date().toISOString() };
     this.waitlist.push(entry);
+    this.persist();
     return clone(entry);
   }
 
@@ -358,6 +424,7 @@ export class Store {
       expiresAt: new Date(now.getTime() + ttlMinutes * 60000).toISOString()
     };
     this.loginCodes.push(entry);
+    this.persist();
     return clone(entry);
   }
 
@@ -370,6 +437,7 @@ export class Store {
     if (!entry) return undefined;
     entry.confirmed = true;
     entry.telegramId = telegramId;
+    this.persist();
     return clone(entry);
   }
 
@@ -378,6 +446,7 @@ export class Store {
     if (!entry) return undefined;
     entry.confirmed = true;
     entry.telegramId = telegramId;
+    this.persist();
     return clone(entry);
   }
 

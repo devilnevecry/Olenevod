@@ -34,13 +34,15 @@ export function CheckoutForm({
   paymentMode = "demo",
   shippingBoxRub = 350,
   shippingPerKgRub = 90,
-  pickupPoints = []
+  pickupPoints = [],
+  localPilot = false
 }: {
   freeShippingFromRub?: number;
   paymentMode?: PaymentMode;
   shippingBoxRub?: number;
   shippingPerKgRub?: number;
   pickupPoints?: PickupPoint[];
+  localPilot?: boolean;
 }) {
   const router = useRouter();
   const { items, subtotalRub, clear } = useCart();
@@ -71,6 +73,11 @@ export function CheckoutForm({
     () => items.reduce((s, i) => s + i.qty * (i.weightGrams ?? 500), 0),
     [items]
   );
+
+  // Pilot mode: city locked to Vorkuta.
+  useEffect(() => {
+    if (localPilot) setValue("city", "Воркута");
+  }, [localPilot, setValue]);
 
   // Default city from header selection
   useEffect(() => {
@@ -287,10 +294,11 @@ export function CheckoutForm({
           <div className="relative mt-4 grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="city" className="field-label">Город *</label>
-              <input id="city" autoComplete="address-level2" className="input" placeholder="Воркута" list="city-list" {...register("city", { required: "Укажите город" })} />
+              <input id="city" autoComplete="address-level2" className="input" placeholder="Воркута" list={localPilot ? undefined : "city-list"} readOnly={localPilot} {...register("city", { required: "Укажите город" })} />
               <datalist id="city-list">
                 {CITIES.map((c) => <option key={c.name} value={c.name}>{c.region}</option>)}
               </datalist>
+              {localPilot && <p className="mt-1 text-sm font-medium text-accent" role="status">Пилотный запуск: доставляем и выдаём заказы только в Воркуте.</p>}
               {cityInfo && <p className="mt-1 text-sm text-ink2">{cityInfo.region} · {cityInfo.district} округ · индекс {cityInfo.postalIndex} · доставка {cityInfo.etaMinDays}–{cityInfo.etaMaxDays} дн.</p>}
               {errors.city && <p className="field-error">{errors.city.message}</p>}
             </div>

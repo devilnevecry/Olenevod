@@ -12,6 +12,7 @@ export default function CheckoutPage() {
         shippingBoxRub={settings.shippingBoxRub}
         shippingPerKgRub={settings.shippingPerKgRub}
         pickupPoints={getStore().activePickupPoints()}
+        localPilot={settings.localPilot}
       />
     </div>
   );

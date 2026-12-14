@@ -1,8 +1,10 @@
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
-  createSeededStore, hashPassword, randomToken,
+  Store as CoreStore, hashPassword, randomToken,
   CATEGORIES, DELIVERY_ZONES, FAQ_ITEMS, LEGAL_PAGES, PROMO_CODES, REVIEWS,
   DEFAULT_SETTINGS,
-  type Settings, type Store
+  type PromoCode, type Settings, type Store
 } from "@venison/core";
 
 export interface AdminUser { email: string; name: string; role: "OWNER" | "MANAGER"; passwordHash: string; }
@@ -33,7 +35,7 @@ function seedState(): ServerState {
   const ownerEmail = process.env.ADMIN_EMAIL ?? "owner@olenevod.local";
   const ownerPassword = process.env.ADMIN_PASSWORD ?? "change-me-please-123";
   return {
-    store: createSeededStore(),
+    store: new CoreStore(undefined, undefined, { persistFile: process.env.DATA_FILE || undefined }),
     settings: {
       ...DEFAULT_SETTINGS,
       // RESERVATION_TTL_MINUTES env seeds the default; /admin can override later.
@@ -63,8 +65,69 @@ function seedState(): ServerState {
   };
 }
 
+function serverStateFile(): string | undefined {
+  const dataFile = process.env.DATA_FILE;
+  if (!dataFile) return undefined;
+  return join(dirname(dataFile), "state.json");
+}
+
+interface PersistedServerState {
+  settings?: Settings;
+  admins?: AdminUser[];
+  audit?: AuditEntry[];
+  loginCodesPhone?: Array<[string, string]>;
+  customerAddresses?: Array<[string, string[]]>;
+  promos?: PromoCode[];
+}
+
+function loadServerState(state: ServerState): void {
+  const file = serverStateFile();
+  if (!file || !existsSync(file)) return;
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf-8")) as PersistedServerState;
+    if (saved.settings) Object.assign(state.settings, saved.settings);
+    if (Array.isArray(saved.admins) && saved.admins.length > 0) state.admins = saved.admins;
+    if (Array.isArray(saved.audit)) state.audit = saved.audit;
+    if (Array.isArray(saved.loginCodesPhone)) state.loginCodesPhone = new Map(saved.loginCodesPhone);
+    if (Array.isArray(saved.customerAddresses)) state.customerAddresses = new Map(saved.customerAddresses);
+    if (Array.isArray(saved.promos) && saved.promos.length > 0) {
+      PROMO_CODES.length = 0;
+      PROMO_CODES.push(...saved.promos);
+    }
+  } catch (e) {
+    console.error("[store] server-state load failed:", e instanceof Error ? e.message : e);
+  }
+}
+
+/** Persist settings/admins/audit/promos (pilot mode, DATA_FILE directory). */
+export function saveServerState(): void {
+  const file = serverStateFile();
+  if (!file) return;
+  try {
+    const state = getState();
+    const payload: PersistedServerState = {
+      settings: state.settings,
+      admins: state.admins,
+      audit: state.audit.slice(0, 500),
+      loginCodesPhone: [...state.loginCodesPhone.entries()],
+      customerAddresses: [...state.customerAddresses.entries()],
+      promos: PROMO_CODES
+    };
+    mkdirSync(dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(payload));
+    renameSync(tmp, file);
+  } catch (e) {
+    console.error("[store] server-state persist failed:", e instanceof Error ? e.message : e);
+  }
+}
+
 export function getState(): ServerState {
-  if (!globalThis.__venisonState) globalThis.__venisonState = seedState();
+  if (!globalThis.__venisonState) {
+    const seeded = seedState();
+    loadServerState(seeded);
+    globalThis.__venisonState = seeded;
+  }
   return globalThis.__venisonState;
 }
 
@@ -75,6 +138,7 @@ export function addAudit(actor: string, action: string, meta?: string): void {
   getState().audit.unshift({
     id: randomToken(8), actor, action, meta, createdAt: new Date().toISOString()
   });
+  saveServerState();
 }
 
 export function isUsingDefaultCredentials(): boolean {

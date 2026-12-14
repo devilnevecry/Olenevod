@@ -156,6 +156,8 @@ export interface Settings {
   wholesaleTier1Percent: number;
   wholesaleTier2Percent: number;
   wholesaleTier3Percent: number;
+  /** Pilot mode: selling only in Vorkuta (local launch, small batches). */
+  localPilot: boolean;
 }
 
 export interface PickupPoint {
