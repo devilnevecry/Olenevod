@@ -55,7 +55,7 @@
   "devDependencies": {
     "typescript": "5.8.3",
     "vitest": "3.2.4",
-    "@types/node": "22.18.0"
+    "@types/node": "26.6.12"
   },
   "typesVersions": {
     "*": {
