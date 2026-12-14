@@ -50,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reservationTtlMinutes: 30,
   lowStockThreshold: 3,
   yandexMetrikaId: "",
+  googleAnalyticsId: "",
   socialVk: "https://vk.com/public98396481",
   socialTelegramChannel: "https://t.me/olenevod_vorkuta",
   socialTelegramBot: "https://t.me/olenevod_shop_bot",
@@ -166,7 +167,7 @@ export const LEGAL_PAGES: Record<string, { title: string; body: string }> = {
 
 5. Права субъекта: получение информации об обработке, уточнение, блокирование или удаление данных, отзыв согласия в любой момент путём обращения к Оператору по адресу {{address}}, телефону {{phone}} или электронной почте {{email}}. Отзыв согласия не влияет на законность обработки до отзыва.
 
-6. Меры защиты: ограничение доступа по ролям, шифрование паролей, защищённые соединения (HTTPS), журналирование действий. Cookie и аналитика (Яндекс.Метрика) подключаются только после согласия посетителя; до согласия используются только технически необходимые cookie.
+6. Меры защиты: ограничение доступа по ролям, шифрование паролей, защищённые соединения (HTTPS), журналирование действий. Cookie и аналитика (Яндекс.Метрика и Google Analytics) подключаются только после согласия посетителя; до согласия используются только технически необходимые cookie.
 
 Оператор: {{seller}}, ИНН {{inn}}, ОГРН {{ogrn}}, КПП {{kpp}}, {{address}}, {{email}}, {{phone}}.
 

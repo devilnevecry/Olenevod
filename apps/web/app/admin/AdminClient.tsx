@@ -499,6 +499,11 @@ function SettingsTab({ data, role, onAct }: { data: Overview; role: string; onAc
             <label htmlFor="set-metrika" className="field-label">Яндекс.Метрика ID (необязательно)</label>
             <input id="set-metrika" className="input" value={form.yandexMetrikaId} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, yandexMetrikaId: e.target.value }))} />
           </div>
+          <div>
+            <label htmlFor="set-ga" className="field-label">Google Analytics ID — G-XXXXXXXXXX (необязательно)</label>
+            <input id="set-ga" className="input" placeholder="G-XXXXXXXXXX" value={form.googleAnalyticsId} disabled={!isOwner} onChange={(e) => setForm((f) => ({ ...f, googleAnalyticsId: e.target.value.trim() }))} />
+            <p className="mt-1 text-xs text-ink2">Обе метрики загружаются только после явного согласия посетителя в cookie-баннере.</p>
+          </div>
           <div className="border-t border-line pt-4">
             <h4 className="font-bold">Соцсети (только российские платформы)</h4>
             <p className="mt-1 text-sm text-ink2">Пустое поле скрывает ссылку. Instagram/Facebook/Meta не поддерживаются.</p>

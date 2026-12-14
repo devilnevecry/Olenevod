@@ -19,6 +19,7 @@ const schema = z.object({
   reservationTtlMinutes: z.number().int().min(1).max(1440).optional(),
   lowStockThreshold: z.number().int().min(0).max(999).optional(),
   yandexMetrikaId: z.string().max(30).optional(),
+  googleAnalyticsId: z.string().regex(/^(G-[A-Z0-9]+)?$/).max(30).optional(),
   socialVk: z.string().max(200).optional(),
   socialTelegramChannel: z.string().max(200).optional(),
   socialTelegramBot: z.string().max(200).optional(),

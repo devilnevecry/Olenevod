@@ -136,6 +136,7 @@ export interface Settings {
   reservationTtlMinutes: number;
   lowStockThreshold: number;
   yandexMetrikaId: string;
+  googleAnalyticsId: string;
   // Social links (RU platforms only; empty = block hidden)
   socialVk: string;
   socialTelegramChannel: string;

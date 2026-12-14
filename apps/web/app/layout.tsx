@@ -52,7 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Header brand={s.brand} />
           <main>{children}</main>
           <Footer />
-          <CookieBanner metrikaId={s.yandexMetrikaId} />
+          <CookieBanner metrikaId={s.yandexMetrikaId} googleId={s.googleAnalyticsId} />
         </CartProvider>
       </body>
     </html>

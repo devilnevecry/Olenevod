@@ -119,9 +119,10 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
           <label htmlFor="acct-phone" className="field-label">Телефон</label>
           <input id="acct-phone" type="tel" autoComplete="tel" className="input" placeholder="+7 (___) ___-__-__" value={phone} onChange={(e) => setPhone(e.target.value)} />
         </div>
-        <p className="mt-2 text-xs leading-relaxed text-ink2">
-          Вводя телефон, вы соглашаетесь передать его нашему Telegram-боту для подтверждения входа и сохранить для истории заказов
-          (сервер в России, см. <a className="underline" href="/privacy" target="_blank" rel="noreferrer">политику</a> и <a className="underline" href="/consent" target="_blank" rel="noreferrer">согласие</a>).
+        <p className="mt-3 rounded-xl bg-bgalt px-3 py-2 text-xs leading-relaxed text-ink2" role="note">
+          <strong className="text-ink">Согласие на передачу данных:</strong> телефон передаётся нашему Telegram-боту для подтверждения входа
+          и сохраняется на сервере в России для истории заказов. См. <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">политику конфиденциальности</a> и{" "}
+          <a className="text-accent underline" href="/consent" target="_blank" rel="noreferrer">согласие</a>; отзыв — в любой момент.
         </p>
         <button type="button" onClick={startLogin} className="btn btn-accent mt-4 w-full"><Send size={18} strokeWidth={1.5} aria-hidden />Получить код входа</button>
         {code && (

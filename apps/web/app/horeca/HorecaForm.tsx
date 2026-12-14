@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { FileText, Send } from "lucide-react";
+import { FileText, Send, ShieldCheck } from "lucide-react";
 import { CITIES } from "@venison/core/cities";
 
 interface FormValues {
@@ -59,6 +59,16 @@ export function HorecaForm() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="card grid gap-4 p-6 md:p-8 md:grid-cols-2">
+      <div className="rounded-card border border-line border-l-4 border-l-accent bg-bgalt px-5 py-4 md:col-span-2" role="note">
+        <p className="flex items-center gap-2 font-bold"><ShieldCheck size={19} strokeWidth={1.5} aria-hidden className="text-accent" />Согласие на передачу и хранение персональных данных</p>
+        <p className="mt-1 text-sm leading-relaxed text-ink2">
+          Отправляя заявку, вы передаёте контактное лицо, телефон, город и реквизиты компании менеджеру и бухгалтерии ПСК «Оленевод»
+          для подготовки коммерческого предложения и счёта; платёжному оператору передаются только реквизиты счёта. Данные хранятся
+          на серверах в России, согласие можно отозвать в любой момент —{" "}
+          <a className="text-accent underline" href="/privacy" target="_blank" rel="noreferrer">Политика конфиденциальности</a>,{" "}
+          <a className="text-accent underline" href="/consent" target="_blank" rel="noreferrer">Согласие на обработку ПДн</a>.
+        </p>
+      </div>
       <div>
         <label htmlFor="h-company" className="field-label">Ресторан / компания *</label>
         <input id="h-company" className="input" placeholder="ООО «Север» или ресторан «Тундра»" {...register("companyName", { required: "Укажите компанию" })} />

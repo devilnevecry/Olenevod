@@ -15,15 +15,16 @@ export function buildCsp(nodeEnv: string | undefined): string {
     "'unsafe-inline'",
     ...(nodeEnv !== "production" ? ["'unsafe-eval'"] : []),
     "https://mc.yandex.ru",
-    "https://mc.yandex.com"
+    "https://mc.yandex.com",
+    "https://www.googletagmanager.com"
   ].join(" ");
   return [
     "default-src 'self'",
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https://mc.yandex.ru https://mc.yandex.com",
+    "img-src 'self' data: https://mc.yandex.ru https://mc.yandex.com https://www.google-analytics.com",
     "font-src 'self' data:",
-    "connect-src 'self' https://suggestions.dadata.ru https://api.yookassa.ru https://mc.yandex.ru https://mc.yandex.com",
+    "connect-src 'self' https://suggestions.dadata.ru https://api.yookassa.ru https://mc.yandex.ru https://mc.yandex.com https://www.google-analytics.com https://*.google-analytics.com https://www.googletagmanager.com",
     "frame-ancestors 'none'",
     "base-uri 'self'"
   ].join("; ");

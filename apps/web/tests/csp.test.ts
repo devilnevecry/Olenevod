@@ -15,4 +15,9 @@ describe("Content-Security-Policy (P0-1, P2-14)", () => {
     expect(csp).toContain("https://mc.yandex.ru");
     expect(csp).toContain("https://mc.yandex.com");
   });
+  it("allows Google Analytics/GTM domains (script loads only after consent + configured id)", () => {
+    const csp = buildCsp("production");
+    expect(csp).toContain("https://www.googletagmanager.com");
+    expect(csp).toContain("https://www.google-analytics.com");
+  });
 });
