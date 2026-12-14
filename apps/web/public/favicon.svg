@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Оленевод — Olenevod</title>
   <rect width="64" height="64" rx="14" fill="#0B0B0C"/>
-  <g stroke="#FBFBF9" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+  <g stroke="#FBFBF9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
     <path d="M30 52C23 47 17 39 15 28C14 21 16 13 21 7"/>
     <path d="M16.5 33C12.5 30 10.5 25.5 10.5 20"/>
     <path d="M22 42C18 38 16 33.5 16.5 28.5"/>
@@ -14,5 +14,5 @@
     </g>
     <path d="M24 56C28 52 36 52 40 56"/>
   </g>
-  <path d="M32 39.5L35.2 44L32 48.5L28.8 44Z" fill="#9B2D3A"/>
+  <path d="M32 40.5L34.6 44L32 47.5L29.4 44Z" fill="#9B2D3A"/>
 </svg>

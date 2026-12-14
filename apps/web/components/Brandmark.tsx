@@ -14,14 +14,14 @@ const LEFT_PATHS = [
 export function Brandmark({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
-      <g stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none">
+      <g stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none">
         {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
         <g transform="translate(64 0) scale(-1 1)">
           {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
         </g>
         <path d="M24 56C28 52 36 52 40 56" />
       </g>
-      <path d="M32 39.5L35.2 44L32 48.5L28.8 44Z" fill="#9B2D3A" />
+      <path d="M32 40.5L34.6 44L32 47.5L29.4 44Z" fill="#9B2D3A" />
     </svg>
   );
 }
@@ -35,14 +35,14 @@ export function ProductArt({ slug, name }: { slug: string; name: string }) {
     <svg viewBox="0 0 400 260" className="h-full w-full" role="img" aria-label={`Иллюстрация: ${name} — фирменный знак Оленевод`}>
       <rect width="400" height="260" fill={bg} />
       <g transform="translate(136 26) scale(2)">
-        <g stroke="#9B2D3A" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.9">
+        <g stroke="#9B2D3A" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.9">
           {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
           <g transform="translate(64 0) scale(-1 1)">
             {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
           </g>
           <path d="M24 56C28 52 36 52 40 56" />
         </g>
-        <path d="M32 39.5L35.2 44L32 48.5L28.8 44Z" fill="#9B2D3A" />
+        <path d="M32 40.5L34.6 44L32 47.5L29.4 44Z" fill="#9B2D3A" />
       </g>
       <ellipse cx="200" cy="222" rx="110" ry="10" fill="#1D1D1F" opacity="0.08" />
     </svg>
