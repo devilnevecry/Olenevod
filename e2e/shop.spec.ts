@@ -51,7 +51,7 @@ test("out-of-stock waitlist form", async ({ page }) => {
 
 test("admin login shows orders tab", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByLabel("Email").fill("owner@taiga.local");
+  await page.getByLabel("Email").fill("owner@olenevod.local");
   await page.getByLabel("Пароль").fill("change-me-please-123");
   await page.getByRole("button", { name: /^Войти/ }).click();
   await expect(page.getByText(/Вы вошли как/)).toBeVisible({ timeout: 15000 });
@@ -71,7 +71,7 @@ test("account: phone code + dev confirm shows order history section", async ({ p
     await reorderBtn.click();
     await expect(page.getByText(/В корзину добавлено позиций/)).toBeVisible({ timeout: 15000 });
     const cartQty = await page.evaluate(() => {
-      const raw = localStorage.getItem("taiga_cart_v1") ?? "[]";
+      const raw = localStorage.getItem("olenevod_cart_v1") ?? "[]";
       return (JSON.parse(raw) as Array<{ qty: number }>).reduce((s, i) => s + i.qty, 0);
     });
     expect(cartQty).toBeGreaterThan(0);

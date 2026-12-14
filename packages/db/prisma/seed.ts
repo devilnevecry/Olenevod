@@ -66,13 +66,13 @@ async function main() {
   for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
     await prisma.setting.upsert({ where: { key }, update: {}, create: { key, value: String(value) } });
   }
-  const ownerEmail = process.env.ADMIN_EMAIL ?? "owner@taiga.local";
+  const ownerEmail = process.env.ADMIN_EMAIL ?? "owner@olenevod.local";
   const ownerPassword = process.env.ADMIN_PASSWORD ?? "change-me-please-123";
   await prisma.staffUser.upsert({
     where: { email: ownerEmail }, update: {},
     create: { email: ownerEmail, passwordHash: await argon2.hash(ownerPassword), name: "Владелец", role: "OWNER" }
   });
-  const managerEmail = "manager@taiga.local";
+  const managerEmail = "manager@olenevod.local";
   await prisma.staffUser.upsert({
     where: { email: managerEmail }, update: {},
     create: { email: managerEmail, passwordHash: await argon2.hash("manager-change-me-123"), name: "Менеджер", role: "MANAGER" }

@@ -25,7 +25,7 @@ export function CartView({ freeShippingFromRub = 7000 }: { freeShippingFromRub?:
     if (res.ok && data.ok) {
       setPromoResult({ discountRub: data.discountRub ?? 0, freeShipping: Boolean(data.freeShipping) });
       setPromoMsg("Промокод применён. Итог пересчитан ниже и при оформлении.");
-      try { sessionStorage.setItem("taiga_promo", promoCode.trim().toUpperCase()); } catch { /* ignore */ }
+      try { sessionStorage.setItem("olenevod_promo", promoCode.trim().toUpperCase()); } catch { /* ignore */ }
     } else {
       setPromoResult(null);
       setPromoMsg(data.reason ?? "Промокод не подошёл");
@@ -78,7 +78,7 @@ export function CartView({ freeShippingFromRub = 7000 }: { freeShippingFromRub?:
         <div className="mt-4">
           <label htmlFor="cart-promo" className="field-label">Промокод</label>
           <div className="flex gap-2">
-            <input id="cart-promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} placeholder="TAIGA10" className="input uppercase" autoComplete="off" />
+            <input id="cart-promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} placeholder="OLENEVOD10" className="input uppercase" autoComplete="off" />
             <button type="button" onClick={applyPromo} className="btn btn-ghost shrink-0"><Tag size={17} strokeWidth={1.5} aria-hidden />OK</button>
           </div>
           {promoMsg && <p className="mt-2 text-sm" role="status">{promoMsg}</p>}

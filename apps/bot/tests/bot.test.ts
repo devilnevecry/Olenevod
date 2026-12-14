@@ -22,7 +22,7 @@ function setup(adminIds: number[] = []) {
   const handlers = new BotHandlers(store, {
     adminIds,
     siteUrl: "http://localhost:3000",
-    promos: [{ code: "TAIGA10", type: "PERCENT", value: 10, minOrderRub: 3000, active: true }],
+    promos: [{ code: "OLENEVOD10", type: "PERCENT", value: 10, minOrderRub: 3000, active: true }],
     notifyAdmin: async (t) => { notified.push(t); }
   });
   return { store, handlers, notified };

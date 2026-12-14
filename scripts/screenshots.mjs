@@ -47,9 +47,9 @@ try {
     for (const [name, urlPath] of pages) {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
-      await page.addInitScript(() => { try { localStorage.setItem("taiga_cookie_consent", "accepted"); } catch { /* ignore */ } });
+      await page.addInitScript(() => { try { localStorage.setItem("olenevod_cookie_consent", "accepted"); } catch { /* ignore */ } });
       if (name === "cart") {
-        await page.addInitScript((seed) => { localStorage.setItem("taiga_cart_v1", seed); }, cartSeed);
+        await page.addInitScript((seed) => { localStorage.setItem("olenevod_cart_v1", seed); }, cartSeed);
       }
       await page.goto(base + urlPath, { waitUntil: "networkidle", timeout: 60000 });
       await page.waitForTimeout(600);

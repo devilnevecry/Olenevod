@@ -17,9 +17,10 @@ export function generateMetadata(): Metadata {
       title: `${s.brand} — оленина с доставкой по России`,
       description: "Стейки и деликатесы из оленины в термобоксах по всей России.",
       locale: "ru_RU",
-      type: "website"
+      type: "website",
+      images: [{ url: "/og.jpg", width: 1200, height: 630, alt: "Оленевод — оленина из Воркуты с доставкой по всей России" }]
     },
-    icons: { icon: "/favicon.svg" }
+    icons: { icon: "/favicon.svg", apple: "/icon-192.png" }
   };
 }
 

@@ -17,8 +17,8 @@ describe("phone +7 validation", () => {
 
 describe("promo codes", () => {
   it("percent, fixed, freeship, min order, expired", () => {
-    expect(validatePromo("TAIGA10", PROMO_CODES, 4000).discountRub).toBe(400);
-    expect(validatePromo("TAIGA10", PROMO_CODES, 1000).ok).toBe(false);
+    expect(validatePromo("OLENEVOD10", PROMO_CODES, 4000).discountRub).toBe(400);
+    expect(validatePromo("OLENEVOD10", PROMO_CODES, 1000).ok).toBe(false);
     expect(validatePromo("FIRST500", PROMO_CODES, 6000).discountRub).toBe(500);
     expect(validatePromo("FREESHIP", PROMO_CODES, 8000).freeShipping).toBe(true);
     expect(validatePromo("OLD20", PROMO_CODES, 10000).ok).toBe(false);

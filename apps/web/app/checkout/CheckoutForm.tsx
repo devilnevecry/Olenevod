@@ -75,7 +75,7 @@ export function CheckoutForm({
   // Default city from header selection
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("taiga_city");
+      const saved = localStorage.getItem("olenevod_city");
       if (saved) setValue("city", saved);
     } catch { /* ignore */ }
   }, [setValue]);
@@ -203,7 +203,7 @@ export function CheckoutForm({
         return;
       }
       clear();
-      try { localStorage.setItem("taiga_last_phone", phone); sessionStorage.removeItem("taiga_promo"); } catch { /* ignore */ }
+      try { localStorage.setItem("olenevod_last_phone", phone); sessionStorage.removeItem("olenevod_promo"); } catch { /* ignore */ }
       if (data.paymentUrl && values.payment === "yookassa") {
         window.location.href = data.paymentUrl;
         return;
@@ -407,7 +407,7 @@ export function CheckoutForm({
         <div className="mt-5">
           <label htmlFor="promo" className="field-label">Промокод</label>
           <div className="flex gap-2">
-            <input id="promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} className="input uppercase" placeholder="TAIGA10" autoComplete="off" />
+            <input id="promo" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} className="input uppercase" placeholder="OLENEVOD10" autoComplete="off" />
             <button type="button" onClick={() => applyPromo()} className="btn btn-ghost shrink-0">Применить</button>
           </div>
           {promoMsg && <p className="mt-2 text-sm" role="status">{promoMsg}</p>}

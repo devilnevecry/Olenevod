@@ -19,7 +19,7 @@ export class ZonesDeliveryProvider implements DeliveryProvider {
 export class PickupDeliveryProvider implements DeliveryProvider {
   name = "pickup";
   async quote(): Promise<DeliveryQuote> {
-    return { provider: this.name, priceRub: 0, etaLabel: "1 день", points: ["Пункт выдачи «Тайга»"] };
+    return { provider: this.name, priceRub: 0, etaLabel: "1 день", points: ["Пункт выдачи «Оленевод»"] };
   }
 }
 

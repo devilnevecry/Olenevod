@@ -2,8 +2,8 @@ import { cookies } from "next/headers";
 import { getState, type Session } from "./store";
 import { randomToken, safeEqual } from "@venison/core";
 
-export const SESSION_COOKIE = "taiga_session";
-export const CSRF_COOKIE = "taiga_csrf";
+export const SESSION_COOKIE = "olenevod_session";
+export const CSRF_COOKIE = "olenevod_csrf";
 
 export function createSession(email: string, role: "OWNER" | "MANAGER"): { session: Session; csrf: string } {
   const token = randomToken(32);

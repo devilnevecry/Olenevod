@@ -1,7 +1,7 @@
 import { ArrowUpRight, Send, MessageCircle, Play, BookOpen, Sparkles, Users } from "lucide-react";
 import { getSettings } from "@/lib/store";
 
-/** RU-platform socials only (VK, Telegram, MAX, Дзен, Rutube). No Meta products. Empty URL = hidden. */
+/** RU-platform socials only (VK, Telegram, MAX, Dzen, Rutube). No Meta products. Empty URL = hidden. */
 export function SocialBlock() {
   const s = getSettings();
   const links = [

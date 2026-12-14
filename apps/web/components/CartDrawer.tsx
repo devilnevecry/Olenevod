@@ -17,8 +17,8 @@ export function CartDrawer({ open, onClose }: { open: boolean; onClose: () => vo
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Корзина">
-      <button type="button" aria-label="Закрыть корзину" className="absolute inset-0 bg-dark/50" onClick={onClose} />
-      <aside className="absolute right-0 top-0 flex h-full w-full max-w-[420px] flex-col bg-bg shadow-xl">
+      <button type="button" aria-label="Закрыть корзину" className="animate-fade-in absolute inset-0 bg-dark/50" onClick={onClose} />
+      <aside className="animate-drawer-in absolute right-0 top-0 flex h-full w-full max-w-[420px] flex-col bg-bg shadow-xl">
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="text-lg font-bold">Корзина</h2>
           <button type="button" onClick={onClose} aria-label="Закрыть" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full hover:bg-bgalt">

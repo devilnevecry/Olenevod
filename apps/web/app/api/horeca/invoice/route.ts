@@ -5,7 +5,7 @@ function esc(v: string): string {
   return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;");
 }
 
-/** Printable preliminary invoice (счёт) for a HoReCa lead, by secret token. */
+/** Printable preliminary invoice for a HoReCa lead, by secret token. */
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("token") ?? "";
   const lead = getStore().getHorecaLeadByToken(token);

@@ -37,7 +37,7 @@ export function wholesalePriceRub(retailRub: number, totalWeightKg: number, cfg:
   return Math.round(retailRub * (1 - discountPercent / 100));
 }
 
-/** ИНН validation: 10 digits (organizations, key checksum) or 12 digits (individuals). */
+/** INN (tax ID) validation: 10 digits (organizations, key checksum) or 12 digits (individuals). */
 export function validateInn(raw: string): boolean {
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 10) {

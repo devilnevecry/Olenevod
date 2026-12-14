@@ -81,7 +81,9 @@ export function ProductInteractive({ product }: { product: Product }) {
 
       {available > 0 ? (
         <>
-          <p className="mt-4 text-sm font-medium text-success">В наличии: {available} уп.</p>
+          <p className={`mt-4 text-sm font-semibold ${available <= 3 ? "text-accent" : available <= 9 ? "text-[#8A5A12]" : "text-success"}`} role="status">
+            {available <= 3 ? `Осталось мало: ${available} уп.` : `В наличии: ${available} уп.`}
+          </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2" aria-label="Количество">
               <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="Уменьшить количество" className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-line bg-white"><Minus size={18} strokeWidth={1.5} aria-hidden /></button>

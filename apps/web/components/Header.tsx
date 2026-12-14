@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ShoppingBasket, Menu, X, User } from "lucide-react";
 import { useCart } from "@/lib/cart";
 import { Brandmark } from "./Brandmark";
@@ -12,10 +12,18 @@ export function Header({ brand }: { brand: string }) {
   const { count } = useCart();
   const [open, setOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur">
+      <header className={`sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur transition-shadow duration-200 ${scrolled ? "shadow-[0_1px_16px_rgba(29,29,31,0.10)]" : ""}`}>
         <div className="mx-auto flex h-[52px] max-w-container items-center justify-between gap-4 px-4">
           <Link href="/" className="flex min-h-[44px] items-center gap-2 text-ink" aria-label={`${brand} — на главную`}>
             <Brandmark size={28} />

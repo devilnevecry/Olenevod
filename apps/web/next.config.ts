@@ -31,6 +31,8 @@ export function buildCsp(nodeEnv: string | undefined): string {
 }
 
 const nextConfig: NextConfig = {
+  // Hide the floating Next.js dev-tools indicator (the small "N" button in dev).
+  devIndicators: false,
   transpilePackages: ["@venison/core"],
   experimental: { optimizePackageImports: ["lucide-react"] },
   async headers() {

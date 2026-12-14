@@ -11,7 +11,7 @@ export function CitySelect() {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("taiga_city") || document.cookie.match(/(?:^|;\s*)taiga_city=([^;]*)/)?.[1];
+      const saved = localStorage.getItem("olenevod_city") || localStorage.getItem("taiga_city") || document.cookie.match(/(?:^|;\s*)olenevod_city=([^;]*)/)?.[1] || document.cookie.match(/(?:^|;\s*)taiga_city=([^;]*)/)?.[1];
       if (saved) setCity(decodeURIComponent(saved));
     } catch { /* ignore */ }
   }, []);
@@ -33,8 +33,8 @@ export function CitySelect() {
     setCity(name);
     setOpen(false);
     try {
-      localStorage.setItem("taiga_city", name);
-      document.cookie = `taiga_city=${encodeURIComponent(name)}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
+      localStorage.setItem("olenevod_city", name);
+      document.cookie = `olenevod_city=${encodeURIComponent(name)}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax`;
     } catch { /* ignore */ }
   }
 

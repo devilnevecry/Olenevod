@@ -30,7 +30,7 @@ declare global {
 }
 
 function seedState(): ServerState {
-  const ownerEmail = process.env.ADMIN_EMAIL ?? "owner@taiga.local";
+  const ownerEmail = process.env.ADMIN_EMAIL ?? "owner@olenevod.local";
   const ownerPassword = process.env.ADMIN_PASSWORD ?? "change-me-please-123";
   return {
     store: createSeededStore(),
@@ -48,7 +48,7 @@ function seedState(): ServerState {
     },
     admins: [
       { email: ownerEmail, name: "Владелец", role: "OWNER", passwordHash: hashPassword(ownerPassword) },
-      { email: "manager@taiga.local", name: "Менеджер", role: "MANAGER", passwordHash: hashPassword("manager-change-me-123") }
+      { email: "manager@olenevod.local", name: "Менеджер", role: "MANAGER", passwordHash: hashPassword("manager-change-me-123") }
     ],
     sessions: new Map(),
     audit: [],
@@ -78,9 +78,9 @@ export function addAudit(actor: string, action: string, meta?: string): void {
 }
 
 export function isUsingDefaultCredentials(): boolean {
-  const email = process.env.ADMIN_EMAIL ?? "owner@taiga.local";
+  const email = process.env.ADMIN_EMAIL ?? "owner@olenevod.local";
   const pass = process.env.ADMIN_PASSWORD ?? "change-me-please-123";
-  return email === "owner@taiga.local" || pass === "change-me-please-123";
+  return email === "owner@olenevod.local" || pass === "change-me-please-123";
 }
 
 /** Simple fixed-window rate limit. Returns false when limit exceeded. */

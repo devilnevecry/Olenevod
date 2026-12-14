@@ -8,7 +8,7 @@ test("stock clamp: UI caps at available and API rejects oversell with item detai
   await expect(page.getByText(/Максимум в наличии: 2 шт\./)).toBeVisible();
   await page.getByRole("button", { name: /В корзину/ }).click();
   const qty = await page.evaluate(() => {
-    const raw = localStorage.getItem("taiga_cart_v1") ?? "[]";
+    const raw = localStorage.getItem("olenevod_cart_v1") ?? "[]";
     return (JSON.parse(raw) as Array<{ qty: number }>).reduce((s, i) => s + i.qty, 0);
   });
   expect(qty).toBe(2);
@@ -32,7 +32,7 @@ test("stock clamp: UI caps at available and API rejects oversell with item detai
 test("Moscow retail order: city shipping, separate consents, promo, demo pay", async ({ page }) => {
   await page.goto("/product/ground-venison");
   await page.getByRole("radio", { name: /1 кг/ }).click();
-  await page.getByRole("button", { name: "Увеличить количество" }).click(); // 2 × 2390 ₽ — выше минимума TAIGA10
+  await page.getByRole("button", { name: "Увеличить количество" }).click(); // 2 × 2390 ₽ — выше минимума OLENEVOD10
   await page.getByRole("button", { name: /В корзину/ }).click();
   await page.goto("/checkout");
   await page.getByLabel(/Имя/).fill("Московский Покупатель");
@@ -44,7 +44,7 @@ test("Moscow retail order: city shipping, separate consents, promo, demo pay", a
   await page.getByRole("checkbox").first().check();
   await page.getByRole("checkbox").nth(1).check();
   await expect(page.getByRole("checkbox").nth(2)).not.toBeChecked();
-  await page.getByLabel(/Промокод/).fill("TAIGA10");
+  await page.getByLabel(/Промокод/).fill("OLENEVOD10");
   await page.getByRole("button", { name: "Применить" }).click();
   await expect(page.getByText(/Промокод применён/)).toBeVisible();
   await page.getByRole("button", { name: /Оформить/ }).click();

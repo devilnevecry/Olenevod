@@ -89,7 +89,7 @@ export interface ColdChainQuote {
 }
 
 /**
- * Approximate cold-chain shipping (термобокс + хладоэлементы, −18 °C):
+ * Approximate cold-chain shipping (thermobox + coolant packs, -18 C):
  * box fee + distance factor by transit days + per-kg. Free above the
  * configured threshold. City-local (0 transit days, e.g. Vorkuta) is a
  * flat city courier tariff.

@@ -26,7 +26,7 @@ interface Overview {
 type Tab = "orders" | "stock" | "catalog" | "settings" | "promos" | "audit";
 
 function csrfToken(): string {
-  const match = document.cookie.match(/(?:^|;\s*)taiga_csrf=([^;]*)/);
+  const match = document.cookie.match(/(?:^|;\s*)olenevod_csrf=([^;]*)/);
   return match ? decodeURIComponent(match[1]) : "";
 }
 
@@ -41,7 +41,7 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function AdminClient() {
   const [me, setMe] = useState<{ email: string; role: string; usingDefaultCredentials: boolean } | null>(null);
-  const [email, setEmail] = useState("owner@taiga.local");
+  const [email, setEmail] = useState("owner@olenevod.local");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
   const [data, setData] = useState<Overview | null>(null);
@@ -72,7 +72,7 @@ export function AdminClient() {
       const res = await apiJson<{ email: string; role: string }>("/api/auth/login", {
         method: "POST", body: JSON.stringify({ email, password })
       });
-      setMe({ email: res.email, role: res.role, usingDefaultCredentials: email === "owner@taiga.local" && password === "change-me-please-123" });
+      setMe({ email: res.email, role: res.role, usingDefaultCredentials: email === "owner@olenevod.local" && password === "change-me-please-123" });
       setPassword("");
       await load();
     } catch (e) {
@@ -113,7 +113,7 @@ export function AdminClient() {
           </div>
           {loginError && <p className="text-sm font-medium text-accent" role="alert">{loginError}</p>}
           <button type="button" onClick={() => void login()} className="btn btn-accent w-full"><LogIn size={18} strokeWidth={1.5} aria-hidden />Войти</button>
-          <p className="text-sm text-ink2">Демо-доступы: owner@taiga.local / change-me-please-123 (OWNER), manager@taiga.local / manager-change-me-123 (MANAGER). Смените перед продакшеном.</p>
+          <p className="text-sm text-ink2">Демо-доступы: owner@olenevod.local / change-me-please-123 (OWNER), manager@olenevod.local / manager-change-me-123 (MANAGER). Смените перед продакшеном.</p>
         </div>
       </div>
     );

@@ -14,7 +14,7 @@ export default function HomePage() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Store",
-    name: "Тайга",
+    name: "Оленевод",
     description: "Магазин оленины с доставкой по России",
     currenciesAccepted: "RUB"
   };

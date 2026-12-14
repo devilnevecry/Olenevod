@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (pathname.startsWith("/admin/packing")) {
-    const token = req.cookies.get("taiga_session")?.value;
+    const token = req.cookies.get("olenevod_session")?.value;
     if (!token) {
       const url = req.nextUrl.clone();
       url.pathname = "/admin";

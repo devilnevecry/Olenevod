@@ -13,7 +13,7 @@
 на сайте, в Telegram-боте и в админке — через общее ядро `packages/core`.
 
 **Демо-режим работает без единого ключа:** ЮKassa, СДЭК, DaData, SMTP и
-Telegram отключаются gracefully, если ключи не заданы, — магазин, корзина,
+Telegram отключаются корректно, если ключи не заданы, — магазин, корзина,
 оформление и демо-оплата продолжают работать локально.
 
 ## Быстрый старт
@@ -29,8 +29,8 @@ npm run dev                 # сайт: http://localhost:3000
 
 | Роль | Email | Пароль |
 |---|---|---|
-| OWNER | `owner@taiga.local` | `change-me-please-123` |
-| MANAGER | `manager@taiga.local` | `manager-change-me-123` |
+| OWNER | `owner@olenevod.local` | `change-me-please-123` |
+| MANAGER | `manager@olenevod.local` | `manager-change-me-123` |
 
 > В продакшене обязательно смените пароли (переменные `ADMIN_PASSWORD` и
 > `SESSION_SECRET` в `.env`). Админка покажет предупреждение, пока стоят

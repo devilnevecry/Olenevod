@@ -15,20 +15,20 @@ export function CookieBanner({ metrikaId, googleId }: { metrikaId: string; googl
 
   useEffect(() => {
     try {
-      const v = localStorage.getItem("taiga_cookie_consent");
+      const v = localStorage.getItem("olenevod_cookie_consent") ?? localStorage.getItem("taiga_cookie_consent");
       if (v === "accepted") setConsented(true);
       else if (!v) setVisible(true);
     } catch { setVisible(true); }
   }, []);
 
   function accept() {
-    try { localStorage.setItem("taiga_cookie_consent", "accepted"); } catch { /* ignore */ }
+    try { localStorage.setItem("olenevod_cookie_consent", "accepted"); } catch { /* ignore */ }
     setConsented(true);
     setVisible(false);
   }
 
   function essentialOnly() {
-    try { localStorage.setItem("taiga_cookie_consent", "essential"); } catch { /* ignore */ }
+    try { localStorage.setItem("olenevod_cookie_consent", "essential"); } catch { /* ignore */ }
     setVisible(false);
   }
 

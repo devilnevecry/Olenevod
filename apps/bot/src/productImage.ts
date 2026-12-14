@@ -20,9 +20,22 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function antler(cx: number, flip: string): string {
-  return `<g stroke="#9B2D3A" stroke-width="7" fill="none" stroke-linecap="round" transform="translate(${cx} 0) scale(${flip} 1)">
-    <path d="M0 210c0-70 8-120 36-168"/><path d="M0 150c-24-10-40-26-48-50"/><path d="M36 42c-14-24-16-48-8-72"/>
+const MARK_LEFT = [
+  "M30 52C23 47 17 39 15 28C14 21 16 13 21 7",
+  "M16.5 33C12.5 30 10.5 25.5 10.5 20",
+  "M22 42C18 38 16 33.5 16.5 28.5",
+  "M27 48C24 44 23 39.5 24 34.5"
+];
+
+function antlerMark(tx: number, ty: number, scale: number): string {
+  const paths = MARK_LEFT.map((d) => `<path d="${d}"/>`).join("");
+  return `<g transform="translate(${tx} ${ty}) scale(${scale})">
+    <g stroke="#9B2D3A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      ${paths}
+      <g transform="translate(64 0) scale(-1 1)">${paths}</g>
+      <path d="M24 56C28 52 36 52 40 56"/>
+    </g>
+    <path d="M32 39.5L35.2 44L32 48.5L28.8 44Z" fill="#9B2D3A"/>
   </g>`;
 }
 
@@ -42,8 +55,7 @@ export async function productPhotoPng(slug: string, name: string): Promise<Buffe
   const bg = toneFor(slug);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
   <rect width="800" height="520" fill="${bg}"/>
-  ${antler(330, "1")}${antler(470, "-1")}
-  <path d="M400 430V60" stroke="#9B2D3A" stroke-width="7" stroke-linecap="round"/>
+  ${antlerMark(202, 40, 6.2)}
   <ellipse cx="400" cy="452" rx="180" ry="14" fill="#1D1D1F" opacity="0.08"/>
   <rect x="60" y="452" width="300" height="40" fill="#0B0B0C"/>
   <text x="80" y="480" font-family="sans-serif" font-size="24" fill="#FFFFFF">Оленевод</text>
@@ -60,8 +72,7 @@ export async function categoryBannerPng(slug: string, title: string): Promise<Bu
   const bg = toneFor(slug);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440">
   <rect width="1200" height="440" fill="#0B0B0C"/>
-  ${antler(180, "1")}${antler(300, "-1")}
-  <path d="M240 380V80" stroke="#9B2D3A" stroke-width="7" stroke-linecap="round"/>
+  ${antlerMark(70, 60, 5)}
   <text x="430" y="200" font-family="sans-serif" font-size="54" font-weight="bold" fill="#FFFFFF">${esc(title)}</text>
   <text x="432" y="252" font-family="sans-serif" font-size="28" fill="#FFFFFF" opacity="0.7">Оленина из Воркуты · ПСК «Оленевод»</text>
 </svg>`;

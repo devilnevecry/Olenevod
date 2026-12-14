@@ -26,14 +26,15 @@ interface CartContextValue {
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
-const STORAGE_KEY = "taiga_cart_v1";
+const STORAGE_KEY = "olenevod_cart_v1";
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      // Legacy pre-rebrand key migration (taiga_cart_v1 -> olenevod_cart_v1).
+      const raw = localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem("taiga_cart_v1");
       if (raw) setItems(JSON.parse(raw) as CartItem[]);
     } catch { /* ignore */ }
   }, []);

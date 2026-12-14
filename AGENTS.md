@@ -15,7 +15,7 @@ Do NOT stop after a partial milestone and ask "should I continue?". Keep executi
 - Online store selling venison (reindeer/deer meat) across Russia with frozen/chilled cold-chain delivery.
 - Categories: steaks and fillets; ground meat and stew cuts; sausages and delicacies (jerky, smoked); offal and bones; gift sets.
 - Shared monorepo (`packages/core` + `packages/db`) used by both Web (`apps/web`) and Telegram Bot (`apps/bot`) plus background worker (`apps/worker`).
-- Brand ("Тайга"), legal entity (ИНН, ОГРН, реквизиты), contacts, delivery zones, promo codes, content, and legal page templates live in DB `Settings` and are editable in `/admin` (never hardcoded).
+- Brand ("Оленевод"), legal entity (ИНН, ОГРН, реквизиты), contacts, delivery zones, promo codes, content, and legal page templates live in DB `Settings` and are editable in `/admin` (never hardcoded).
 
 ## 2. Fixed Stack & Architecture
 - **Monorepo (npm workspaces):**

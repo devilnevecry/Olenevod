@@ -43,7 +43,7 @@ console.log("800g price visible:", bodyText.includes("3 760"));
 // add to cart writes localStorage
 await page.getByRole("button", { name: /В корзину/ }).click();
 await page.waitForTimeout(500);
-const cart = await page.evaluate(() => localStorage.getItem("taiga_cart_v1"));
+const cart = await page.evaluate(() => localStorage.getItem("olenevod_cart_v1"));
 console.log("localStorage cart:", cart);
 
 // cart drawer opens from header

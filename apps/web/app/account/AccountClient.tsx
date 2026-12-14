@@ -21,7 +21,7 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
 
   useEffect(() => {
     try {
-      const savedPhone = localStorage.getItem("taiga_last_phone");
+      const savedPhone = localStorage.getItem("olenevod_last_phone");
       if (savedPhone) setPhone(savedPhone);
     } catch { /* ignore */ }
   }, []);
@@ -51,7 +51,7 @@ export function AccountClient({ botUsername }: { botUsername: string }) {
     setToken(data.token);
     setCode(data.code ?? null);
     setMessage("Код создан. Подтвердите вход в Telegram-боте кнопкой ниже или командой /start с кодом.");
-    try { localStorage.setItem("taiga_last_phone", normalized); } catch { /* ignore */ }
+    try { localStorage.setItem("olenevod_last_phone", normalized); } catch { /* ignore */ }
   }
 
   async function devConfirm() {
