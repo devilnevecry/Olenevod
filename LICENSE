@@ -1,6 +1,49 @@
+PROPRIETARY SOFTWARE LICENSE — ALL RIGHTS RESERVED
+
+Copyright (c) 2026 Производственный сельскохозяйственный кооператив
+«Оленевод» (ПСК «Оленевод»), ИНН 1103011461, ОГРН 1021100812017
+(Production Agricultural Cooperative "Olenevod", Vorkuta, Russia).
+
+1. OWNERSHIP. This software, including all source code, documentation,
+   design, brand assets, product photographs (except third-party media
+   credited in apps/web/public/demo/ATTRIBUTION.md, which remain under
+   their own licenses), and trademarks ("Оленевод", "Тайга" wordmark
+   legacy, antler logo), is the exclusive property of ПСК «Оленевод».
+
+2. NO GRANT OF RIGHTS. Publication of this repository for transparency
+   and review purposes does NOT grant any license. Except as expressly
+   permitted in writing by ПСК «Оленевод», you may NOT:
+   - copy, reproduce, or distribute this software or any part of it;
+   - modify, adapt, translate, reverse-engineer, or create derivative
+     works based on this software;
+   - use this software (or a substantially similar reimplementation of
+     its business logic, catalog data model, or storefront) in any
+     commercial product or service, including operating a competing
+     online store, Telegram bot, or wholesale platform;
+   - sell, rent, lease, sublicense, or otherwise transfer this software;
+   - remove or alter copyright, license, or attribution notices;
+   - use the "Оленевод" name, logo, or trade dress in a way that implies
+     endorsement by or affiliation with ПСК «Оленевод».
+
+3. REVIEW-ONLY ACCESS. Viewing the source code in this public repository
+   for evaluation, security audit, and employment/contractor assessment
+   is permitted. Forks are permitted solely to view the code on GitHub;
+   public forks must not be deployed as functioning stores or bots.
+
+4. THIRD-PARTY COMPONENTS. Open-source dependencies retain their own
+   licenses (see package.json files and lockfile). Photographs credited
+   in ATTRIBUTION.md are used under CC BY / CC BY-SA / CC0 / Public
+   Domain / Pexels terms respectively and are not covered by this
+   proprietary grant.
+
+5. NO WARRANTY. THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+   ANY KIND, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR
+   A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. In no event shall
+   ПСК «Оленевод» be liable for any claim, damages, or other liability
+   arising from use of this software.
+
+6. COMMERCIAL LICENSING. For a written commercial license, deployment
+   services, or partnership inquiries, contact ПСК «Оленевод» via the
+   contacts published on the official storefront.
+
 All rights reserved.
-
-Copyright (c) 2026 Venison Store ("Taiga").
-
-No part of this software may be copied, modified, distributed or used
-without prior written permission of the copyright holder.
