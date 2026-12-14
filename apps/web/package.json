@@ -13,7 +13,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "5.2.8",
     "@venison/core": "*",
-    "argon2": "0.43.1",
+    "argon2": "0.45.2",
     "lucide-react": "0.544.0",
     "motion": "12.23.12",
     "next": "15.5.9",
