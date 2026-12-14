@@ -9,7 +9,7 @@ export function Footer() {
     <footer className="bg-dark text-white">
       <div className="mx-auto grid max-w-container gap-10 px-4 py-14 md:grid-cols-4">
         <div>
-          <p className="flex items-center gap-2 text-lg font-bold"><Brandmark size={26} /> {s.brand}</p>
+          <p className="flex items-center gap-2 text-lg font-bold"><Brandmark size={26} tone="light" /> {s.brand}</p>
           <p className="mt-3 max-w-[34ch] text-sm text-white/70">Оленина из Воркуты с доставкой по всей России в термобоксах.</p>
         </div>
         <nav aria-label="Магазин">

@@ -55,7 +55,7 @@ export default function HomePage() {
           </div>
           <div className="hidden justify-center md:flex" aria-hidden="true">
             <div className="flex h-80 w-80 items-center justify-center rounded-full border border-white/15 bg-white/5">
-              <span className="text-white/85"><Brandmark size={170} /></span>
+              <Brandmark size={170} tone="light" />
             </div>
           </div>
         </div>

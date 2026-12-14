@@ -1,28 +1,20 @@
 /**
- * Olenevod brand mark: hand-drawn symmetric reindeer antlers with a red
- * forehead diamond. Original vector artwork created for this project
- * (no third-party assets, no AI-generated imagery) - all rights reserved
- * by ПСК «Оленевод» (see LICENSE).
+ * Olenevod brand mark: official deer-head logo (single-color version,
+ * apps/web/public/logo-mono.svg). On dark backgrounds pass tone="light"
+ * to render the inverted (light) version.
  */
-const LEFT_PATHS = [
-  "M30 52C23 47 17 39 15 28C14 21 16 13 21 7",
-  "M16.5 33C12.5 30 10.5 25.5 10.5 20",
-  "M22 42C18 38 16 33.5 16.5 28.5",
-  "M27 48C24 44 23 39.5 24 34.5"
-];
-
-export function Brandmark({ size = 28 }: { size?: number }) {
+export function Brandmark({ size = 28, tone = "dark" }: { size?: number; tone?: "dark" | "light" }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
-      <g stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none">
-        {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
-        <g transform="translate(64 0) scale(-1 1)">
-          {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
-        </g>
-        <path d="M24 56C28 52 36 52 40 56" />
-      </g>
-      <path d="M32 40.5L34.6 44L32 47.5L29.4 44Z" fill="#9B2D3A" />
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src="/logo-mono.svg"
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      draggable={false}
+      className={tone === "light" ? "[filter:invert(1)]" : undefined}
+    />
   );
 }
 
@@ -34,16 +26,7 @@ export function ProductArt({ slug, name }: { slug: string; name: string }) {
   return (
     <svg viewBox="0 0 400 260" className="h-full w-full" role="img" aria-label={`Иллюстрация: ${name} — фирменный знак Оленевод`}>
       <rect width="400" height="260" fill={bg} />
-      <g transform="translate(136 26) scale(2)">
-        <g stroke="#9B2D3A" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" fill="none" opacity="0.9">
-          {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
-          <g transform="translate(64 0) scale(-1 1)">
-            {LEFT_PATHS.map((d) => <path key={d} d={d} />)}
-          </g>
-          <path d="M24 56C28 52 36 52 40 56" />
-        </g>
-        <path d="M32 40.5L34.6 44L32 47.5L29.4 44Z" fill="#9B2D3A" />
-      </g>
+      <image href="/logo-mono.svg" x="140" y="38" width="120" height="120" opacity="0.92" />
       <ellipse cx="200" cy="222" rx="110" ry="10" fill="#1D1D1F" opacity="0.08" />
     </svg>
   );

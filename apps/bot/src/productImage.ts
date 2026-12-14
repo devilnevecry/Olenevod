@@ -51,6 +51,15 @@ export async function productPhotoPng(slug: string, name: string): Promise<Buffe
       cache.set(`p:${slug}`, buf);
       return buf;
     }
+  } catch { /* fall through to brand logo */ }
+  try {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const logoPath = path.join(here, "..", "..", "web", "public", "logo.svg");
+    if (existsSync(logoPath)) {
+      const buf = await sharp(readFileSync(logoPath)).resize(800, 520, { fit: "cover", position: "centre" }).png().toBuffer();
+      cache.set(`p:${slug}`, buf);
+      return buf;
+    }
   } catch { /* fall through to generated art */ }
   const bg = toneFor(slug);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="520" viewBox="0 0 800 520">
