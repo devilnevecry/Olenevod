@@ -1,0 +1,52 @@
+name: Deploy (manual)
+
+# Production deploy is manual by design: it runs only via workflow_dispatch
+# and only when DEPLOY_* secrets are configured in GitHub (Settings ->
+# Secrets and variables -> Actions):
+#   DEPLOY_HOST        - VPS hostname/IP (RF region, see docs/DEPLOY.md)
+#   DEPLOY_USER        - SSH user
+#   DEPLOY_SSH_KEY     - private SSH key (PEM)
+#   DEPLOY_PATH        - app directory on the server (default /opt/olenevod)
+# Without secrets the job prints instructions and succeeds without deploying.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deploy secrets
+        id: cfg
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Deploy not configured"
+              echo ""
+              echo "Add secrets DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (and optionally DEPLOY_PATH) in repository settings, then re-run this workflow. See docs/DEPLOY.md."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy over SSH (git pull + docker compose)
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/olenevod' }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s' "$DEPLOY_SSH_KEY" > ~/.ssh/id_key
+          chmod 600 ~/.ssh/id_key
+          ssh -i ~/.ssh/id_key -o StrictHostKeyChecking=no "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && git pull --ff-only && docker compose up -d --build && curl -fs http://localhost:3000/api/health"
