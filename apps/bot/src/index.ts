@@ -10,9 +10,10 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 const webhookSecret = process.env.BOT_WEBHOOK_SECRET ?? "";
 const useWebhook = process.env.BOT_MODE === "webhook" && Boolean(webhookSecret);
 
-// In demo/prod the bot shares the same core Store semantics; production
-// deployments point Store at Postgres via packages/db (same contract).
-const store = new Store();
+// Shared pilot store: with DATA_FILE set, web/bot/worker on one host share
+// one JSON snapshot (refresh-if-newer in @venison/core Store). Postgres via
+// packages/db remains the scale-out path when moving beyond one host.
+const store = new Store(undefined, undefined, { persistFile: process.env.DATA_FILE || undefined });
 const notifier = new Notifier(process.env as Record<string, string | undefined>);
 
 const reservationTtl = Number(process.env.RESERVATION_TTL_MINUTES ?? 30);

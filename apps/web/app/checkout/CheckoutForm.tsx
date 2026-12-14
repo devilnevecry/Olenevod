@@ -56,7 +56,7 @@ export function CheckoutForm({
 
   const { register, handleSubmit, watch, setValue, formState: { errors } } = useForm<FormValues>({
     defaultValues: {
-      payment: paymentMode === "yookassa" ? "yookassa" : "demo",
+      payment: localPilot ? "cod" : paymentMode === "yookassa" ? "yookassa" : "demo",
       deliveryMethod: "courier",
       pickupPointId: "",
       agreePd: false,
@@ -233,10 +233,12 @@ export function CheckoutForm({
   }
 
   const paymentOptions = [
-    ...(paymentMode === "yookassa"
-      ? [["yookassa", "Онлайн через ЮKassa — карта, СБП, SberPay, T-Pay"]]
-      : [["demo", "Онлайн картой (демо-режим)"], ["yookassa", "Онлайн через ЮKassa — карта, СБП, SberPay, T-Pay"]]),
-    ["cod", "Оплата при получении (Воркута)"],
+    ...(localPilot
+      ? [["cod", "Оплата при получении (Воркута)"]]
+      : paymentMode === "yookassa"
+        ? [["yookassa", "Онлайн через ЮKassa — карта, СБП, SberPay, T-Pay"]]
+        : [["demo", "Онлайн картой (демо-режим)"], ["yookassa", "Онлайн через ЮKassa — карта, СБП, SberPay, T-Pay"]]),
+    ...(localPilot ? [] : [["cod", "Оплата при получении (Воркута)"]]),
     ["invoice", "Безналичный счёт для юрлиц и ИП"]
   ] as Array<[string, string]>;
 

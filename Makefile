@@ -1,4 +1,4 @@
-.PHONY: install build lint typecheck test e2e dev docker-up docker-down seed screenshots
+.PHONY: install build lint typecheck test e2e dev docker-up docker-down seed screenshots prod backup restore
 install:
 	npm install
 build:
@@ -21,3 +21,9 @@ seed:
 	npm run seed
 screenshots:
 	npm run screenshots
+prod:
+	bash scripts/deploy.sh
+backup:
+	bash scripts/backup.sh
+restore:
+	bash scripts/restore.sh $(FILE)

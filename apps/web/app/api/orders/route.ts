@@ -87,6 +87,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Демо-оплата отключена: выберите онлайн-оплату ЮKassa." }, { status: 400 });
   }
 
+  if (settings.localPilot && body.paymentProvider === "demo") {
+    return NextResponse.json({ error: "Пилотный запуск: демо-оплата недоступна. Выберите оплату при получении или счёт для юрлиц." }, { status: 400 });
+  }
   if (settings.localPilot && body.cityName && body.cityName.trim().toLowerCase() !== "воркута") {
     return NextResponse.json({ error: "На пилотном этапе продаём только в Воркуте (самовывоз и курьер по городу)." }, { status: 400 });
   }

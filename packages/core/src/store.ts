@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type {
   HorecaLead, LoginCode, Order, OrderEvent, OrderStatus, PickupPoint, Product, StockMovement, Variant, WaitlistEntry
@@ -59,6 +59,7 @@ export class Store {
   horecaLeads: HorecaLead[] = [];
   private queues = new Map<string, Promise<unknown>>();
   private persistFile?: string;
+  private loadedMtimeMs = 0;
 
   /**
    * Optional JSON file persistence for pilot deployments (single-process):
@@ -71,20 +72,40 @@ export class Store {
     this.products = clone(seedProducts);
     this.pickupPoints = clone(seedPickupPoints);
     this.persistFile = opts?.persistFile;
-    if (this.persistFile && existsSync(this.persistFile)) {
-      try {
-        const snap = JSON.parse(readFileSync(this.persistFile, "utf-8")) as Partial<StoreSnapshot>;
-        if (Array.isArray(snap.products) && snap.products.length > 0) this.products = snap.products;
-        if (Array.isArray(snap.orders)) this.orders = snap.orders;
-        if (Array.isArray(snap.movements)) this.movements = snap.movements;
-        if (Array.isArray(snap.waitlist)) this.waitlist = snap.waitlist;
-        if (Array.isArray(snap.loginCodes)) this.loginCodes = snap.loginCodes;
-        if (Array.isArray(snap.pickupPoints) && snap.pickupPoints.length > 0) this.pickupPoints = snap.pickupPoints;
-        if (Array.isArray(snap.horecaLeads)) this.horecaLeads = snap.horecaLeads;
-      } catch (e) {
-        console.error("[store] persistence load failed, starting from seed:", e instanceof Error ? e.message : e);
-      }
+    if (this.persistFile && existsSync(this.persistFile)) this.loadSnapshot();
+  }
+
+  private loadSnapshot(): void {
+    if (!this.persistFile) return;
+    try {
+      const snap = JSON.parse(readFileSync(this.persistFile, "utf-8")) as Partial<StoreSnapshot>;
+      if (Array.isArray(snap.products) && snap.products.length > 0) this.products = snap.products;
+      if (Array.isArray(snap.orders)) this.orders = snap.orders;
+      if (Array.isArray(snap.movements)) this.movements = snap.movements;
+      if (Array.isArray(snap.waitlist)) this.waitlist = snap.waitlist;
+      if (Array.isArray(snap.loginCodes)) this.loginCodes = snap.loginCodes;
+      if (Array.isArray(snap.pickupPoints) && snap.pickupPoints.length > 0) this.pickupPoints = snap.pickupPoints;
+      if (Array.isArray(snap.horecaLeads)) this.horecaLeads = snap.horecaLeads;
+      this.loadedMtimeMs = statSync(this.persistFile).mtimeMs;
+    } catch (e) {
+      console.error("[store] persistence load failed, keeping memory state:", e instanceof Error ? e.message : e);
     }
+  }
+
+  /**
+   * Multi-process pilot mode: web/bot/worker may share one DATA_FILE.
+   * Reloads the snapshot when another process wrote it more recently
+   * (checked via file mtime). Single-process atomicity is unchanged;
+   * simultaneous cross-process writes remain last-writer-wins (documented
+   * pilot limitation - full Postgres is the scale-out path).
+   */
+  refreshIfNewer(): void {
+    if (!this.persistFile) return;
+    try {
+      if (!existsSync(this.persistFile)) return;
+      const mtime = statSync(this.persistFile).mtimeMs;
+      if (mtime > this.loadedMtimeMs) this.loadSnapshot();
+    } catch { /* transient read errors must not break checkout paths */ }
   }
 
   persist(): void {
@@ -97,9 +118,10 @@ export class Store {
       };
       const dir = dirname(this.persistFile);
       mkdirSync(dir, { recursive: true });
-      const tmp = `${this.persistFile}.tmp`;
+      const tmp = `${this.persistFile}.${process.pid}.tmp`;
       writeFileSync(tmp, JSON.stringify(snap));
       renameSync(tmp, this.persistFile);
+      try { this.loadedMtimeMs = statSync(this.persistFile).mtimeMs; } catch { /* ignore */ }
     } catch (e) {
       console.error("[store] persistence write failed:", e instanceof Error ? e.message : e);
     }
@@ -154,6 +176,7 @@ export class Store {
   }
 
   findVariant(variantId: string): Variant | undefined {
+    this.refreshIfNewer();
     for (const p of this.products) {
       const v = p.variants.find((x) => x.id === variantId);
       if (v) return v;
@@ -195,6 +218,7 @@ export class Store {
   }
 
   private createOrderSync(input: CreateOrderInput): Order {
+    this.refreshIfNewer();
     if (input.lines.length === 0) throw new Error("Заказ пуст");
     // Validate all lines first (no partial reservation).
     const resolved: { variant: Variant; qty: number }[] = [];
@@ -262,16 +286,19 @@ export class Store {
   }
 
   getOrderByToken(token: string): Order | undefined {
+    this.refreshIfNewer();
     const o = this.orders.find((x) => x.token === token);
     return o ? clone(o) : undefined;
   }
 
   getOrderById(id: string): Order | undefined {
+    this.refreshIfNewer();
     const o = this.orders.find((x) => x.id === id);
     return o ? clone(o) : undefined;
   }
 
   transitionOrder(orderId: string, to: OrderStatus, actor: string, meta?: string): Order {
+    this.refreshIfNewer();
     const order = this.orders.find((x) => x.id === orderId);
     if (!order) throw new Error("Заказ не найден");
     const from = order.status;
@@ -289,6 +316,7 @@ export class Store {
 
   /** Commit reservation after payment / COD confirmation: onHand -= qty, reserved -= qty. */
   commitOrder(orderId: string, actor = "system"): Order {
+    this.refreshIfNewer();
     const order = this.orders.find((x) => x.id === orderId);
     if (!order) throw new Error("Заказ не найден");
     if (order.reservedCommitted) return clone(order);
@@ -307,6 +335,7 @@ export class Store {
   }
 
   releaseOrder(orderId: string, actor = "system", reason = "Отмена"): Order {
+    this.refreshIfNewer();
     const order = this.orders.find((x) => x.id === orderId);
     if (!order) throw new Error("Заказ не найден");
     if (order.reservedCommitted) return clone(order);
@@ -325,6 +354,7 @@ export class Store {
 
   /** Expire unpaid reservations past TTL. Returns affected order ids. */
   expireReservations(now = new Date()): string[] {
+    this.refreshIfNewer();
     const affected: string[] = [];
     for (const order of [...this.orders]) {
       if (order.reservedCommitted || !order.reservationExpiresAt) continue;
@@ -342,6 +372,7 @@ export class Store {
 
   // ---- fast stock operations (admin) ----
   receipt(variantId: string, qty: number, batch?: string): Variant {
+    this.refreshIfNewer();
     const v = this.mustVariant(variantId);
     if (qty <= 0) throw new Error("Количество должно быть положительным");
     v.onHand += qty;

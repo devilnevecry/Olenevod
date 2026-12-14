@@ -45,6 +45,7 @@ function seedState(): ServerState {
       })(),
       // PAYMENT_MODE / YOOKASSA_* seed the runtime payment settings; /admin can override without redeploy.
       paymentMode: process.env.PAYMENT_MODE === "yookassa" ? "yookassa" : DEFAULT_SETTINGS.paymentMode,
+      localPilot: process.env.LOCAL_PILOT === "true" ? true : DEFAULT_SETTINGS.localPilot,
       yookassaShopId: process.env.YOOKASSA_SHOP_ID ?? DEFAULT_SETTINGS.yookassaShopId,
       yookassaSecretKey: process.env.YOOKASSA_SECRET_KEY ?? DEFAULT_SETTINGS.yookassaSecretKey
     },
