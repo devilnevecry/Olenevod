@@ -1,6 +1,6 @@
 # Telegram: бот и канал — контент-пак оформления
 
-Канал: https://t.me/olenevod_shop · Бот магазина: https://t.me/olenevod_shop_bot · ВКонтакте: https://vk.com/public98396481
+Сайт: https://olenevod.ru · Канал: https://t.me/olenevod_shop · Бот магазина: https://t.me/olenevod_shop_bot · ВКонтакте: https://vk.com/public98396481
 
 Компания: ПСК «Оленевод», 169905, Воркута, ул. Оленьсовхозная, д. 8.
 
@@ -19,6 +19,9 @@ node scripts/telegram-design.mjs --apply
 
 # то же + 4 поста и закрепление приветственного поста
 node scripts/telegram-design.mjs --post
+
+# обновить описания и подписи уже опубликованных постов (message_id из POST_IDS в скрипте)
+node scripts/telegram-design.mjs --edit
 ```
 
 Токен берётся из переменной окружения `TELEGRAM_BOT_TOKEN` или из корневого `.env` (тот же паттерн, что в `scripts/env-loader.mjs`). Токен никуда не выводится и не коммитится.
@@ -26,17 +29,15 @@ node scripts/telegram-design.mjs --post
 ## Профиль бота (Bot API)
 
 - Короткое описание (`setMyShortDescription`, ≤120 символов):
-  «Оленина из Воркуты с доставкой по России в термобоксах. Каталог, корзина и заказы — в боте.»
+  «Оленина из Воркуты с доставкой по России в термобоксах. Сайт: olenevod.ru. Каталог, корзина и заказы — в боте.»
 - Полное описание (`setMyDescription`, ≤512 символов):
 
   > Оленина из Воркуты с доставкой по всей России в термобоксах.
   >
-  > В боте: каталог, корзина, оформление заказа и ваши заказы.
-  > Магазин: https://t.me/olenevod_shop_bot
+  > Купить в магазине: https://olenevod.ru
+  > Купить в боте: https://t.me/olenevod_shop_bot
   > Канал: https://t.me/olenevod_shop
   > ВКонтакте: https://vk.com/public98396481
-  >
-  > Нажимая Start, вы соглашаетесь с политикой обработки персональных данных (подробно — на сайте, раздел «Конфиденциальность»).
 
 - Команды (`setMyCommands`) — только публичные обработчики из `apps/bot/src/index.ts` (`/start`, `/orders`; для покупателя `/orders` показывает его заказы, для персонала — новые заказы):
 
@@ -53,7 +54,7 @@ node scripts/telegram-design.mjs --post
 ## Канал (только если бот — администратор)
 
 - Описание (`setChatDescription`, ≤255 символов):
-  «Оленина из Воркуты с доставкой по всей России в термобоксах. Магазин: https://t.me/olenevod_shop_bot · ВКонтакте: https://vk.com/public98396481»
+  «Оленина из Воркуты с доставкой по всей России в термобоксах. Купить в магазине: https://olenevod.ru · Купить в боте: https://t.me/olenevod_shop_bot»
 - Фото канала (`setChatPhoto`, нужно право `can_change_info`): `assets/avatar-1024.png` — фирменный знак (собственный логотип из `apps/web/public`), сплющен на брендовый тёмный `#0B0B0C`. Рядом лежит `assets/avatar-512.png`.
 
 ## Посты (только если `can_post_messages`)
@@ -72,11 +73,9 @@ node scripts/telegram-design.mjs --post
 > 3. Термобоксы и хладагенты (не выше −12 °C в пути)
 > 4. Ваша кухня (разморозка 8–12 ч в холодильнике, стейки 2–3 мин с каждой стороны, розовая середина — норма)
 >
-> Магазин: @olenevod_shop_bot
+> Купить в магазине: https://olenevod.ru
+> Купить в боте: https://t.me/olenevod_shop_bot
 > ВКонтакте: vk.com/public98396481
->
-> Фото: Wikimedia Commons / Pexels (свободные лицензии), свой ассортиментный ряд заменяет их по мере съёмок.
-> Нажимая Start в боте, вы соглашаетесь с политикой обработки персональных данных.
 
 ### P2 — что такое оленина (фото: `apps/web/public/demo/gift-grill.jpg`)
 
@@ -87,7 +86,8 @@ node scripts/telegram-design.mjs --post
 > КБЖУ на 100 г: 135 ккал · белок 22 г · жир 5 г
 >
 > В каталоге бота — стейки, фарш, колбасы и деликатесы, КБЖУ указано на каждый товар.
-> Открыть магазин: https://t.me/olenevod_shop_bot
+> Купить в магазине: https://olenevod.ru
+> Купить в боте: https://t.me/olenevod_shop_bot
 
 ### P3 — холодовая цепь и доставка (фото: `apps/web/public/demo/fillet-thick.jpg`)
 
@@ -98,7 +98,8 @@ node scripts/telegram-design.mjs --post
 > Москва — 1–2 дня, Санкт-Петербург — 2–3 дня, по России — 1–7 дней.
 >
 > Пришло тёплым? Сфотографируйте и напишите нам в день доставки — заменим или вернём деньги.
-> Заказать в боте: https://t.me/olenevod_shop_bot
+> Купить в магазине: https://olenevod.ru
+> Купить в боте: https://t.me/olenevod_shop_bot
 
 ### P4 — промокоды (фото: `apps/web/public/demo/sausage-smoked.jpg`)
 
@@ -107,11 +108,12 @@ node scripts/telegram-design.mjs --post
 > OLENEVOD10 −10% от 3 000 ₽
 >
 > Стейки, фарш и деликатесы — в каталоге бота.
-> Открыть магазин: https://t.me/olenevod_shop_bot
+> Купить в магазине: https://olenevod.ru
+> Купить в боте: https://t.me/olenevod_shop_bot
 
 ## Источники фото и лицензии
 
-Фото товаров в канале — свободные лицензии, своими не выдаются (строка об этом есть в закреплённом посте P1). Полная таблица — `apps/web/public/demo/ATTRIBUTION.md`. Используемые здесь:
+Фото товаров в канале — свободные лицензии, своими не выдаются. Полная таблица — `apps/web/public/demo/ATTRIBUTION.md`. Используемые здесь:
 
 | Пост | Файл | Источник | Автор | Лицензия |
 |---|---|---|---|---|

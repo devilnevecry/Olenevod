@@ -19,6 +19,7 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CHANNEL = "@olenevod_shop";
 const BOT_LINK = "https://t.me/olenevod_shop_bot";
 const CHANNEL_LINK = "https://t.me/olenevod_shop";
+const SITE_LINK = "https://olenevod.ru";
 const VK_LINK = "https://vk.com/public98396481";
 const ASSETS = resolve(repoRoot, "docs/telegram/assets");
 const AVATAR = resolve(ASSETS, "avatar-1024.png");
@@ -40,21 +41,22 @@ function loadToken() {
 
 const token = loadToken();
 const args = new Set(process.argv.slice(2));
-const APPLY = args.has("--apply") || args.has("--post");
+const APPLY = args.has("--apply") || args.has("--post") || args.has("--edit");
 const POST = args.has("--post");
+const EDIT = args.has("--edit");
+// Message ids of the already-sent posts (2026-12-15) for --edit caption updates.
+const POST_IDS = { P1: 3, P2: 4, P3: 5, P4: 6 };
 
-const SHORT_DESCRIPTION = "Оленина из Воркуты с доставкой по России в термобоксах. Каталог, корзина и заказы — в боте.";
+const SHORT_DESCRIPTION = "Оленина из Воркуты с доставкой по России в термобоксах. Сайт: olenevod.ru. Каталог, корзина и заказы — в боте.";
 const DESCRIPTION = [
   "Оленина из Воркуты с доставкой по всей России в термобоксах.",
   "",
-  "В боте: каталог, корзина, оформление заказа и ваши заказы.",
-  `Магазин: ${BOT_LINK}`,
+  `Купить в магазине: ${SITE_LINK}`,
+  `Купить в боте: ${BOT_LINK}`,
   `Канал: ${CHANNEL_LINK}`,
-  `ВКонтакте: ${VK_LINK}`,
-  "",
-  "Нажимая Start, вы соглашаетесь с политикой обработки персональных данных (подробно — на сайте, раздел «Конфиденциальность»)."
+  `ВКонтакте: ${VK_LINK}`
 ].join("\n");
-const CHAT_DESCRIPTION = `Оленина из Воркуты с доставкой по всей России в термобоксах. Магазин: ${BOT_LINK} · ВКонтакте: ${VK_LINK}`;
+const CHAT_DESCRIPTION = `Оленина из Воркуты с доставкой по всей России в термобоксах. Купить в магазине: ${SITE_LINK} · Купить в боте: ${BOT_LINK}`;
 // Only commands the bot actually handles for customers (apps/bot/src/index.ts):
 // /start and /orders (customers see their orders; staff see new orders).
 // /stock, /today, /id are staff/internal and are intentionally not published.
@@ -63,8 +65,10 @@ const COMMANDS = [
   { command: "orders", description: "Мои заказы" }
 ];
 
-const CREDITS_LINE = "Фото: Wikimedia Commons / Pexels (свободные лицензии), свой ассортиментный ряд заменяет их по мере съёмок.";
-const PD_LINE = "Нажимая Start в боте, вы соглашаетесь с политикой обработки персональных данных.";
+const BUY_LINKS = [
+  `Купить в магазине: <a href="${SITE_LINK}">olenevod.ru</a>`,
+  `Купить в боте: <a href="${BOT_LINK}">@olenevod_shop_bot</a>`
+];
 // Captions use HTML parse_mode. Static text contains no <, > or & characters;
 // links are emitted as <a href="...">. All lengths are asserted <= 1024 below.
 const POSTS = [
@@ -82,11 +86,8 @@ const POSTS = [
       "3. Термобоксы и хладагенты (не выше −12 °C в пути)",
       "4. Ваша кухня (разморозка 8–12 ч в холодильнике, стейки 2–3 мин с каждой стороны, розовая середина — норма)",
       "",
-      `Магазин: <a href="${BOT_LINK}">@olenevod_shop_bot</a>`,
-      `ВКонтакте: <a href="${VK_LINK}">vk.com/public98396481</a>`,
-      "",
-      CREDITS_LINE,
-      PD_LINE
+      ...BUY_LINKS,
+      `ВКонтакте: <a href="${VK_LINK}">vk.com/public98396481</a>`
     ].join("\n")
   },
   {
@@ -100,7 +101,7 @@ const POSTS = [
       "КБЖУ на 100 г: 135 ккал · белок 22 г · жир 5 г",
       "",
       "В каталоге бота — стейки, фарш, колбасы и деликатесы, КБЖУ указано на каждый товар.",
-      `<a href="${BOT_LINK}">Открыть магазин</a>`
+      ...BUY_LINKS
     ].join("\n")
   },
   {
@@ -114,7 +115,7 @@ const POSTS = [
       "Москва — 1–2 дня, Санкт-Петербург — 2–3 дня, по России — 1–7 дней.",
       "",
       "Пришло тёплым? Сфотографируйте и напишите нам в день доставки — заменим или вернём деньги.",
-      `<a href="${BOT_LINK}">Заказать в боте</a>`
+      ...BUY_LINKS
     ].join("\n")
   },
   {
@@ -126,7 +127,7 @@ const POSTS = [
       "OLENEVOD10 −10% от 3 000 ₽",
       "",
       "Стейки, фарш и деликатесы — в каталоге бота.",
-      `<a href="${BOT_LINK}">Открыть магазин</a>`
+      ...BUY_LINKS
     ].join("\n")
   }
 ];
@@ -178,7 +179,7 @@ async function main() {
     console.error("[error] TELEGRAM_BOT_TOKEN is empty (not in env or .env) — nothing to do");
     process.exit(1);
   }
-  console.log(`[mode] ${POST ? "post (apply + posts + pin)" : APPLY ? "apply (profile + channel)" : "dry-run (read-only)"}`);
+  console.log(`[mode] ${POST ? "post (apply + posts + pin)" : EDIT ? "edit (apply + caption updates)" : APPLY ? "apply (profile + channel)" : "dry-run (read-only)"}`);
 
   // --- Preflight (read-only) ---
   const me = await apiTry("getMe", () => api("getMe"));
@@ -247,6 +248,14 @@ async function main() {
       await apiTry("setChatPhoto", () => api("setChatPhoto", chatForm));
     } else {
       console.log("[skip] setChatDescription/setChatPhoto: can_change_info is false");
+    }
+    if (EDIT) {
+      for (const post of POSTS) {
+        const mid = POST_IDS[post.id];
+        if (!mid) continue;
+        await apiTry(`editMessageCaption ${post.id}`, () => api("editMessageCaption", { chat_id: CHANNEL, message_id: mid, caption: post.caption, parse_mode: "HTML" }));
+        await sleep(500);
+      }
     }
     if (POST) {
       if (!canPost) {
