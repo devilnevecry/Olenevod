@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: Settings = {
   yandexMetrikaId: "",
   googleAnalyticsId: "",
   socialVk: "https://vk.com/public98396481",
-  socialTelegramChannel: "https://t.me/olenevod_vorkuta",
+  socialTelegramChannel: "https://t.me/olenevod_shop",
   socialTelegramBot: "https://t.me/olenevod_shop_bot",
   socialMax: "",
   socialDzen: "",
