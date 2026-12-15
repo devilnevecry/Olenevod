@@ -8,7 +8,7 @@
 //   node scripts/telegram-design.mjs                      dry run: preflight + plan
 //   node scripts/telegram-design.mjs --dry-run            same as above
 //   node scripts/telegram-design.mjs --apply              bot profile + channel (if admin)
-//   node scripts/telegram-design.mjs --post               --apply plus 4 posts and pin
+//   node scripts/telegram-design.mjs --post               --apply plus intro post and pin
 //
 // Photo credits: see docs/telegram/POSTS.md and apps/web/public/demo/ATTRIBUTION.md.
 import { existsSync, readFileSync } from "node:fs";
@@ -41,11 +41,8 @@ function loadToken() {
 
 const token = loadToken();
 const args = new Set(process.argv.slice(2));
-const APPLY = args.has("--apply") || args.has("--post") || args.has("--edit");
+const APPLY = args.has("--apply") || args.has("--post");
 const POST = args.has("--post");
-const EDIT = args.has("--edit");
-// Message ids of the already-sent posts (2026-12-15) for --edit caption updates.
-const POST_IDS = { P1: 3, P2: 4, P3: 5, P4: 6 };
 
 const SHORT_DESCRIPTION = "Оленина из Воркуты с доставкой по России в термобоксах. Сайт: olenevod.ru. Каталог, корзина и заказы — в боте.";
 const DESCRIPTION = [
@@ -65,69 +62,30 @@ const COMMANDS = [
   { command: "orders", description: "Мои заказы" }
 ];
 
-const BUY_LINKS = [
-  `Купить в магазине: <a href="${SITE_LINK}">olenevod.ru</a>`,
-  `Купить в боте: <a href="${BOT_LINK}">@olenevod_shop_bot</a>`
-];
 // Captions use HTML parse_mode. Static text contains no <, > or & characters;
 // links are emitted as <a href="...">. All lengths are asserted <= 1024 below.
+// Single intro post (the earlier 4-post set was deleted from the channel
+// on 2026-12-15 at the owner's request; the intro replaces it).
 const POSTS = [
   {
-    id: "P1",
-    photo: resolve(WEB_PUB, "og.jpg"),
-    caption: [
-      "<b>Оленина из тундры — к вашей кухне</b>",
-      "Заморозка −18 °C · термобоксы по всей России",
-      "Белок 20–22 г / 100 г · Жир 5–6 г / 100 г · Доставка 1–7 дней",
-      "",
-      "От тундры до вашей кухни:",
-      "1. Стойбище и отбор",
-      "2. Быстрая заморозка −35 °C",
-      "3. Термобоксы и хладагенты (не выше −12 °C в пути)",
-      "4. Ваша кухня (разморозка 8–12 ч в холодильнике, стейки 2–3 мин с каждой стороны, розовая середина — норма)",
-      "",
-      ...BUY_LINKS,
-      `ВКонтакте: <a href="${VK_LINK}">vk.com/public98396481</a>`
-    ].join("\n")
-  },
-  {
-    id: "P2",
+    id: "INTRO",
     photo: resolve(WEB_PUB, "demo/gift-grill.jpg"),
     caption: [
-      "<b>Что такое оленина</b>",
-      "Нежирное красное мясо северного оленя: на 100 г — 130–140 ккал, белок 20–22 г, жир 5–6 г.",
+      "<b>Оленина из тундры — к вашей кухне</b>",
+      "Магазин ПСК «Оленевод»: оленина из Воркуты — стейки, фарш и деликатесы из северного оленя.",
       "",
-      "Медальон из оленины, 400 г — 1 980 ₽",
-      "КБЖУ на 100 г: 135 ккал · белок 22 г · жир 5 г",
+      "Постное мясо: белок 20–22 г, жир 5–6 г на 100 г. КБЖУ указано на каждый товар.",
+      "Доставляем в термобоксах при −18 °C по всей России за 1–7 дней. Бесплатно от 7 000 ₽.",
       "",
-      "В каталоге бота — стейки, фарш, колбасы и деликатесы, КБЖУ указано на каждый товар.",
-      ...BUY_LINKS
-    ].join("\n")
-  },
-  {
-    id: "P3",
-    photo: resolve(WEB_PUB, "demo/fillet-thick.jpg"),
-    caption: [
-      "<b>От тундры до вашей кухни</b>",
-      "Быстрая заморозка −35 °C, в пути — не выше −12 °C, хранение дома −18 °C.",
+      "<b>Купить оленину:</b>",
+      `В магазине: <a href="${SITE_LINK}">olenevod.ru</a>`,
+      `В Telegram-боте: <a href="${BOT_LINK}">@olenevod_shop_bot</a>`,
       "",
-      "Термобокс: 350 ₽ + 90 ₽/кг. Бесплатно от 7 000 ₽",
-      "Москва — 1–2 дня, Санкт-Петербург — 2–3 дня, по России — 1–7 дней.",
+      "<b>Мы на связи:</b>",
+      `Канал: <a href="${CHANNEL_LINK}">t.me/olenevod_shop</a>`,
+      `ВКонтакте: <a href="${VK_LINK}">vk.com/public98396481</a>`,
       "",
-      "Пришло тёплым? Сфотографируйте и напишите нам в день доставки — заменим или вернём деньги.",
-      ...BUY_LINKS
-    ].join("\n")
-  },
-  {
-    id: "P4",
-    photo: resolve(WEB_PUB, "demo/sausage-smoked.jpg"),
-    caption: [
-      "<b>Промокоды для первых заказов</b>",
-      "FIRST500 −500 ₽ от 5 000 ₽",
-      "OLENEVOD10 −10% от 3 000 ₽",
-      "",
-      "Стейки, фарш и деликатесы — в каталоге бота.",
-      ...BUY_LINKS
+      "Пришло тёплым? Напишите нам в день доставки — заменим или вернём деньги."
     ].join("\n")
   }
 ];
@@ -179,7 +137,7 @@ async function main() {
     console.error("[error] TELEGRAM_BOT_TOKEN is empty (not in env or .env) — nothing to do");
     process.exit(1);
   }
-  console.log(`[mode] ${POST ? "post (apply + posts + pin)" : EDIT ? "edit (apply + caption updates)" : APPLY ? "apply (profile + channel)" : "dry-run (read-only)"}`);
+  console.log(`[mode] ${POST ? "post (apply + intro post + pin)" : APPLY ? "apply (profile + channel)" : "dry-run (read-only)"}`);
 
   // --- Preflight (read-only) ---
   const me = await apiTry("getMe", () => api("getMe"));
@@ -215,7 +173,7 @@ async function main() {
   if (!APPLY) {
     console.log("[dry-run] planned bot profile: setMyShortDescription, setMyDescription, setMyCommands(start, orders), setMyProfilePhoto(avatar-1024.png)");
     console.log(`[dry-run] planned channel (requires admin): setChatDescription, setChatPhoto — admin=${isAdmin}`);
-    console.log(`[dry-run] planned posts (requires can_post_messages=${canPost}): ${POSTS.map((p) => p.id).join(", ")} then pin P1 (requires can_pin_messages=${canPin})`);
+    console.log(`[dry-run] planned posts (requires can_post_messages=${canPost}): ${POSTS.map((p) => p.id).join(", ")} then pin INTRO (requires can_pin_messages=${canPin})`);
     console.log("[dry-run] re-run with --apply or --post to apply");
     return;
   }
@@ -249,14 +207,6 @@ async function main() {
     } else {
       console.log("[skip] setChatDescription/setChatPhoto: can_change_info is false");
     }
-    if (EDIT) {
-      for (const post of POSTS) {
-        const mid = POST_IDS[post.id];
-        if (!mid) continue;
-        await apiTry(`editMessageCaption ${post.id}`, () => api("editMessageCaption", { chat_id: CHANNEL, message_id: mid, caption: post.caption, parse_mode: "HTML" }));
-        await sleep(500);
-      }
-    }
     if (POST) {
       if (!canPost) {
         console.log("[skip] posts: can_post_messages is false");
@@ -279,8 +229,8 @@ async function main() {
             stopped = true;
           }
         }
-        if (!stopped && canPin && messageIds.P1) {
-          const pin = await apiTry("pinMessage P1", () => api("pinMessage", { chat_id: CHANNEL, message_id: messageIds.P1, disable_notification: true }));
+        if (!stopped && canPin && messageIds.INTRO) {
+          const pin = await apiTry("pinMessage INTRO", () => api("pinMessage", { chat_id: CHANNEL, message_id: messageIds.INTRO, disable_notification: true }));
           pinned = pin.ok;
         } else if (!canPin) {
           console.log("[skip] pinMessage: can_pin_messages is false");
