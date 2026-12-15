@@ -45,7 +45,7 @@ const browser = await chromium.launch(exe ? { executablePath: exe } : {});
 try {
   for (const [vpName, viewport] of viewports) {
     for (const [name, urlPath] of pages) {
-      const context = await browser.newContext({ viewport });
+      const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
       const page = await context.newPage();
       await page.addInitScript(() => { try { localStorage.setItem("olenevod_cookie_consent", "accepted"); } catch { /* ignore */ } });
       if (name === "cart") {

@@ -24,7 +24,8 @@ function findExe() {
 
 const exe = findExe();
 const browser = await chromium.launch(exe ? { executablePath: exe } : {});
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+const page = await context.newPage();
 await page.goto("file://" + deckPath.replace(/\\/g, "/"), { waitUntil: "load" });
 await page.waitForTimeout(1200);
 await page.evaluate(() => {

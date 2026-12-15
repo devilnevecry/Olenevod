@@ -26,7 +26,7 @@ const cartSeed = JSON.stringify([
 const exe = findExe();
 const browser = await chromium.launch(exe ? { executablePath: exe } : {});
 async function shot(name, setup) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   await page.addInitScript(() => { try { localStorage.setItem("olenevod_cookie_consent", "accepted"); localStorage.setItem("olenevod_city", "Воркута"); } catch { /* ignore */ } });
   await setup(page);
