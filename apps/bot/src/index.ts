@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { PROMO_CODES, Store, Notifier } from "@venison/core";
 import { BotHandlers, type BotContextLike } from "./handlers.js";
 import type { TgEntityLike } from "./postFormat.js";
+import { buildChannelPost } from "./publish.js";
 
 const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID ?? "";
@@ -103,15 +104,12 @@ function toCtx(ctx: GrammyCtx): BotContextLike {
       });
     },
     publishPost: async (post) => {
-      const other = {
-        parse_mode: "HTML" as const,
-        reply_markup: post.buttons ? { inline_keyboard: post.buttons } : undefined
-      };
-      if (post.photoFileId) {
-        const r = await ctx.api.sendPhoto(channelId, post.photoFileId, other);
+      const call = buildChannelPost(channelId, post);
+      if (call.method === "sendPhoto") {
+        const r = await ctx.api.sendPhoto(call.chatId, call.photo, call.other);
         return r.message_id;
       }
-      const r = await ctx.api.sendMessage(channelId, post.textHtml, other);
+      const r = await ctx.api.sendMessage(call.chatId, call.text, call.other);
       return r.message_id;
     }
   };
