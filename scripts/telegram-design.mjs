@@ -225,7 +225,11 @@ async function main() {
   await apiTry("setMyCommands", () => api("setMyCommands", { commands: COMMANDS }));
   const photoBuf = readFileSync(AVATAR);
   const profForm = new FormData();
-  profForm.set("photo", new Blob([photoBuf], { type: "image/png" }), "avatar-1024.png");
+  // setMyProfilePhoto expects InputProfilePhoto JSON with an attach:// file
+  // reference; sending the raw file as the "photo" field fails with
+  // "photo isn't specified" (verified live 2026-12-15).
+  profForm.set("photo", JSON.stringify({ type: "static", photo: "attach://avatar-1024.png" }));
+  profForm.set("avatar-1024.png", new Blob([photoBuf], { type: "image/png" }), "avatar-1024.png");
   const profPhoto = await apiTry("setMyProfilePhoto", () => api("setMyProfilePhoto", profForm));
   if (!profPhoto.ok) console.log("[note] bot avatar needs manual upload via @BotFather /setuserpic (see docs/telegram/POSTS.md)");
 
