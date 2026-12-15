@@ -1,4 +1,5 @@
 import { categoryBannerPng, productPhotoPng } from "./productImage.js";
+import { entitiesToHtml, type TgEntityLike } from "./postFormat.js";
 import {
   CATEGORIES, DELIVERY_ZONES, ORDER_STATUS_LABELS, Store,
   calcColdChainShipping, deliveryPrice, formatPrice, normalizePhone, validatePromo, YooKassaPaymentProvider,
@@ -13,6 +14,25 @@ export interface BotContextLike {
   answerCallback?(text?: string): Promise<void>;
   sendPhoto?(photo: Buffer, caption: string, buttons?: BotButton[][]): Promise<void>;
   requestContact?(prompt: string): Promise<void>;
+  /** Entities of the current text/caption message (set by the adapter). */
+  textEntities?: TgEntityLike[];
+  /** Caption (or text) of the current photo message (set by the adapter). */
+  messageText?: string;
+  /** file_id of the largest photo in the current message (set by the adapter). */
+  photoFileId?: string;
+  /** Send an HTML-formatted message (parse_mode=HTML) to the current chat. */
+  replyFormatted?(html: string, buttons?: BotButton[][]): Promise<void>;
+  /** Send an already-uploaded Telegram photo (by file_id) with an HTML caption. */
+  sendPhotoById?(fileId: string, captionHtml: string, buttons?: BotButton[][]): Promise<void>;
+  /** Publish a post to the channel; resolves with the channel message_id. */
+  publishPost?(post: { textHtml: string; photoFileId?: string; buttons?: BotButton[][] }): Promise<number>;
+}
+
+export interface PostDraft {
+  step: "text" | "photo" | "buttons" | "preview";
+  textHtml?: string;
+  photoFileId?: string;
+  buttons?: Array<{ text: string; url: string }>;
 }
 
 export interface BotSession {
@@ -29,6 +49,24 @@ export interface BotSession {
 }
 
 
+/** Parse link-button lines "Текст | https://url" (max 3) for the post composer. */
+export function parsePostButtons(text: string): { buttons: Array<{ text: string; url: string }> } | { error: string } {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return { error: "нет строк" };
+  if (lines.length > 3) return { error: "максимум 3 кнопки" };
+  const buttons: Array<{ text: string; url: string }> = [];
+  for (const line of lines) {
+    const idx = line.lastIndexOf("|");
+    if (idx <= 0) return { error: `строка без разделителя «|»: ${line.slice(0, 40)}` };
+    const label = line.slice(0, idx).trim();
+    const url = line.slice(idx + 1).trim();
+    if (!label || label.length > 64) return { error: "текст кнопки пустой или длиннее 64 символов" };
+    if (!/^https?:\/\/[^\s|]+$/i.test(url)) return { error: `некорректный URL: ${url.slice(0, 60)}` };
+    buttons.push({ text: label, url });
+  }
+  return { buttons };
+}
+
 function sanitizeBotText(raw: string): string {
   return raw.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/<[^>]*>/g, "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 500);
 }
@@ -37,6 +75,8 @@ export class BotHandlers {
   sessions = new Map<number, BotSession>();
   /** callback dedup: key `${fromId}:${data}` -> last handled timestamp (ms). */
   private seenCallbacks = new Map<string, number>();
+  /** Channel-post composer drafts by admin user id (single bot process). */
+  private postDrafts = new Map<number, PostDraft>();
 
   constructor(
     public store: Store,
@@ -269,6 +309,12 @@ export class BotHandlers {
 
   /** Handle free-text messages during checkout / support relay. */
   async handleText(ctx: BotContextLike, text: string): Promise<void> {
+    // Channel-post composer takes priority over checkout/support handling.
+    const draft = this.postDrafts.get(ctx.fromId);
+    if (draft && this.isStaff(ctx)) {
+      await this.composerText(ctx, draft, text);
+      return;
+    }
     const s = this.session(ctx);
     if (s.step === "await_name") {
       s.pendingName = sanitizeBotText(text);
@@ -463,7 +509,8 @@ export class BotHandlers {
     await this.send(ctx, "Панель персонала:", [
       [{ text: "Заказы за сегодня", callback_data: "staff:today" }],
       [{ text: "Остатки (≤3)", callback_data: "staff:stock" }],
-      [{ text: "Новые заказы", callback_data: "staff:new" }]
+      [{ text: "Новые заказы", callback_data: "staff:new" }],
+      [{ text: "Новый пост в канал", callback_data: "post:start" }]
     ]);
   }
 
@@ -512,6 +559,198 @@ export class BotHandlers {
     } catch (e) {
       await ctx.answerCallback?.(e instanceof Error ? e.message : "Ошибка статуса");
     }
+  }
+
+  // ---- channel post composer (staff only, /post) ----
+  // Flow: text (formatting preserved via entities) -> photo (optional) ->
+  // link buttons (optional) -> preview -> publish to the channel.
+  // A photo sent with a caption sets both photo and text in one message.
+
+  async startPost(ctx: BotContextLike): Promise<void> {
+    if (!this.isStaff(ctx)) {
+      await ctx.reply("Создание постов доступно только администратору.");
+      return;
+    }
+    this.postDrafts.set(ctx.fromId, { step: "text" });
+    await ctx.reply(
+      "Создание поста в канал.\n\nШаг 1. Пришлите текст поста — форматирование (жирный, курсив, ссылки) сохранится. Можно одним сообщением с фото: подпись станет текстом.\n\nОтмена в любой момент: /cancel"
+    );
+  }
+
+  async cancelPost(ctx: BotContextLike): Promise<void> {
+    if (this.postDrafts.delete(ctx.fromId)) {
+      await ctx.reply("Создание поста отменено.");
+    } else {
+      await ctx.reply("Нечего отменять — черновика поста нет. Команда: /post");
+    }
+  }
+
+  /** Photo messages: attach to the draft (with caption = text when present). */
+  async handlePhoto(ctx: BotContextLike): Promise<void> {
+    const draft = this.postDrafts.get(ctx.fromId);
+    if (!draft) {
+      if (this.isStaff(ctx)) {
+        await ctx.reply("Чтобы опубликовать это фото в канале, сначала нажмите /post и пришлите фото ещё раз.");
+      }
+      return;
+    }
+    if (!ctx.photoFileId) return;
+    draft.photoFileId = ctx.photoFileId;
+    const caption = (ctx.messageText ?? "").trim();
+    if (caption) {
+      draft.textHtml = entitiesToHtml(caption, ctx.textEntities);
+      await this.askButtonsStep(ctx, draft);
+    } else if (draft.textHtml) {
+      await this.askButtonsStep(ctx, draft);
+    } else {
+      draft.step = "text";
+      await ctx.reply("Фото прикреплено. Теперь пришлите текст поста (форматирование сохранится).");
+    }
+  }
+
+  private async composerText(ctx: BotContextLike, draft: PostDraft, text: string): Promise<void> {
+    if (draft.step === "buttons") {
+      const trimmed = text.trim();
+      if (trimmed === "-" || /^без кнопок$/i.test(trimmed)) {
+        draft.buttons = undefined;
+        await this.showPostPreview(ctx, draft);
+        return;
+      }
+      const parsed = parsePostButtons(trimmed);
+      if ("error" in parsed) {
+        await ctx.reply(`Не получилось разобрать кнопки: ${parsed.error}\n\nФормат строки: Текст кнопки | https://example.com — каждая с новой строки, максимум 3. Или нажмите «Без кнопок».`);
+        return;
+      }
+      draft.buttons = parsed.buttons;
+      await this.showPostPreview(ctx, draft);
+      return;
+    }
+    if (draft.step === "preview") {
+      await ctx.reply("Пост уже собран — нажмите «Опубликовать в канал» или «Отменить» под предпросмотром. Новый черновик: /post");
+      return;
+    }
+    // step "text" or "photo": this message is the post text.
+    draft.textHtml = entitiesToHtml(text, ctx.textEntities);
+    if (draft.photoFileId) {
+      await this.askButtonsStep(ctx, draft);
+    } else {
+      draft.step = "photo";
+      await ctx.reply("Текст принят. Пришлите фото для поста или нажмите «Без фото».", [
+        [{ text: "Без фото", callback_data: "post:skipphoto" }]
+      ]);
+    }
+  }
+
+  private async askButtonsStep(ctx: BotContextLike, draft: PostDraft): Promise<void> {
+    draft.step = "buttons";
+    await ctx.reply(
+      "Фото и текст готовы.\n\nШаг кнопок (необязательно): нажмите «Без кнопок» или пришлите ссылки — каждая с новой строки в формате:\nТекст кнопки | https://example.com\n\nМаксимум 3 кнопки.",
+      [[
+        { text: "Без кнопок", callback_data: "post:nobtns" },
+        { text: "Отменить", callback_data: "post:cancel" }
+      ]]
+    );
+  }
+
+  private postButtons(draft: PostDraft): BotButton[][] | undefined {
+    if (!draft.buttons || draft.buttons.length === 0) return undefined;
+    return draft.buttons.map((b) => [{ text: b.text, url: b.url }]);
+  }
+
+  private async showPostPreview(ctx: BotContextLike, draft: PostDraft): Promise<void> {
+    const html = draft.textHtml ?? "";
+    if (!html.trim()) {
+      draft.step = "text";
+      await ctx.reply("Текст поста пустой. Пришлите текст ещё раз.");
+      return;
+    }
+    if (draft.photoFileId && html.length > 1024) {
+      draft.step = "text";
+      await ctx.reply("Текст слишком длинный для подписи к фото (лимит 1024 символа с разметкой). Пришлите текст короче — фото уже прикреплено и сохранится.");
+      return;
+    }
+    if (!draft.photoFileId && html.length > 4096) {
+      draft.step = "text";
+      await ctx.reply("Текст слишком длинный (лимит 4096 символов с разметкой). Пришлите текст короче.");
+      return;
+    }
+    draft.step = "preview";
+    await ctx.reply("Предпросмотр — так пост увидит канал:");
+    const confirm: BotButton[][] = [[
+      { text: "Опубликовать в канал", callback_data: "post:publish" },
+      { text: "Отменить", callback_data: "post:cancel" }
+    ]];
+    if (draft.photoFileId && ctx.sendPhotoById) {
+      await ctx.sendPhotoById(draft.photoFileId, html, [...(this.postButtons(draft) ?? []), ...confirm]);
+    } else if (ctx.replyFormatted) {
+      await ctx.replyFormatted(html, [...(this.postButtons(draft) ?? []), ...confirm]);
+    } else {
+      await ctx.reply(html, confirm);
+    }
+  }
+
+  private async publishDraft(ctx: BotContextLike): Promise<void> {
+    if (!this.isStaff(ctx)) { await ctx.answerCallback?.("Только для персонала"); return; }
+    const draft = this.postDrafts.get(ctx.fromId);
+    if (!draft || draft.step !== "preview" || !draft.textHtml) {
+      await ctx.answerCallback?.("Черновик не найден — начните с /post");
+      return;
+    }
+    if (!ctx.publishPost) {
+      await ctx.answerCallback?.("Публикация недоступна в этом окружении");
+      return;
+    }
+    try {
+      const id = await ctx.publishPost({
+        textHtml: draft.textHtml,
+        photoFileId: draft.photoFileId,
+        buttons: this.postButtons(draft)
+      });
+      this.postDrafts.delete(ctx.fromId);
+      await ctx.answerCallback?.(`Опубликовано (${id})`);
+      await ctx.reply(`Пост опубликован в канале, сообщение № ${id}.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Ошибка публикации";
+      await ctx.answerCallback?.("Не удалось опубликовать");
+      await ctx.reply(`Не удалось опубликовать пост: ${msg}\nЧерновик сохранён — можно нажать «Опубликовать» ещё раз или отменить /cancel.`);
+    }
+  }
+
+  private async composerCallback(ctx: BotContextLike, data: string): Promise<boolean> {
+    if (!data.startsWith("post:")) return false;
+    if (!this.isStaff(ctx)) { await ctx.answerCallback?.("Только для персонала"); return true; }
+    const draft = this.postDrafts.get(ctx.fromId);
+    if (data === "post:start") {
+      await this.startPost(ctx);
+      return true;
+    }
+    if (data === "post:cancel") {
+      this.postDrafts.delete(ctx.fromId);
+      await ctx.answerCallback?.("Отменено");
+      if (draft) await ctx.reply("Создание поста отменено.");
+      return true;
+    }
+    if (!draft) {
+      await ctx.answerCallback?.("Черновик не найден — начните с /post");
+      return true;
+    }
+    if (data === "post:skipphoto" && draft.step === "photo") {
+      await ctx.answerCallback?.("");
+      await this.askButtonsStep(ctx, draft);
+      return true;
+    }
+    if (data === "post:nobtns" && draft.step === "buttons") {
+      await ctx.answerCallback?.("");
+      draft.buttons = undefined;
+      await this.showPostPreview(ctx, draft);
+      return true;
+    }
+    if (data === "post:publish") {
+      await this.publishDraft(ctx);
+      return true;
+    }
+    await ctx.answerCallback?.("Кнопка устарела — начните с /post");
+    return true;
   }
 
   async applyPromoText(ctx: BotContextLike, code: string): Promise<void> {
@@ -597,6 +836,7 @@ export class BotHandlers {
       if (data === "staff:stock") return this.staffStock(ctx);
       if (data === "staff:new") return this.staffNewOrders(ctx);
       if (data.startsWith("staff:order:")) return this.staffOrderAdvance(ctx, data.slice("staff:order:".length));
+      if (await this.composerCallback(ctx, data)) return;
       await ctx.answerCallback?.("Кнопка устарела — откройте /start");
     } catch {
       await ctx.answerCallback?.("Что-то устарело. Откройте /start заново.");

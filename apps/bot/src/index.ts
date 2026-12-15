@@ -2,12 +2,14 @@ import { Bot, InputFile, webhookCallback } from "grammy";
 import { createServer } from "node:http";
 import { PROMO_CODES, Store, Notifier } from "@venison/core";
 import { BotHandlers, type BotContextLike } from "./handlers.js";
+import type { TgEntityLike } from "./postFormat.js";
 
 const token = process.env.TELEGRAM_BOT_TOKEN ?? "";
 const adminChatId = process.env.TELEGRAM_ADMIN_CHAT_ID ?? "";
 const adminIds = (process.env.BOT_ADMIN_IDS ?? "").split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n) && n > 0);
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 const webhookSecret = process.env.BOT_WEBHOOK_SECRET ?? "";
+const channelId = process.env.TELEGRAM_CHANNEL ?? "@olenevod_shop";
 const useWebhook = process.env.BOT_MODE === "webhook" && Boolean(webhookSecret);
 
 // Shared pilot store: with DATA_FILE set, web/bot/worker on one host share
@@ -35,6 +37,13 @@ const handlers = new BotHandlers(store, {
 
 type GrammyCtx = {
   from?: { id: number };
+  message?: {
+    text?: string;
+    caption?: string;
+    entities?: TgEntityLike[];
+    caption_entities?: TgEntityLike[];
+    photo?: Array<{ file_id: string }>;
+  };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   reply: (...args: any[]) => Promise<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,6 +52,12 @@ type GrammyCtx = {
   answerCallbackQuery: (...args: any[]) => Promise<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   replyWithPhoto: (...args: any[]) => Promise<any>;
+  api: {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    sendPhoto: (chatId: string, photo: string, other?: any) => Promise<{ message_id: number }>;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    sendMessage: (chatId: string, text: string, other?: any) => Promise<{ message_id: number }>;
+  };
 };
 
 function toCtx(ctx: GrammyCtx): BotContextLike {
@@ -70,6 +85,34 @@ function toCtx(ctx: GrammyCtx): BotContextLike {
           resize_keyboard: true
         }
       });
+    },
+    textEntities: ctx.message?.caption_entities ?? ctx.message?.entities,
+    messageText: ctx.message?.caption ?? ctx.message?.text ?? "",
+    photoFileId: ctx.message?.photo?.at(-1)?.file_id,
+    replyFormatted: async (html, buttons) => {
+      await ctx.reply(html, {
+        parse_mode: "HTML",
+        reply_markup: buttons ? { inline_keyboard: buttons } : undefined
+      });
+    },
+    sendPhotoById: async (fileId, captionHtml, buttons) => {
+      await ctx.replyWithPhoto(fileId, {
+        caption: captionHtml,
+        parse_mode: "HTML",
+        reply_markup: buttons ? { inline_keyboard: buttons } : undefined
+      });
+    },
+    publishPost: async (post) => {
+      const other = {
+        parse_mode: "HTML" as const,
+        reply_markup: post.buttons ? { inline_keyboard: post.buttons } : undefined
+      };
+      if (post.photoFileId) {
+        const r = await ctx.api.sendPhoto(channelId, post.photoFileId, other);
+        return r.message_id;
+      }
+      const r = await ctx.api.sendMessage(channelId, post.textHtml, other);
+      return r.message_id;
     }
   };
 }
@@ -109,6 +152,12 @@ async function main() {
     const id = ctx.from?.id ?? 0;
     console.log(`[bot] /id from chat ${ctx.chat?.id ?? id}`);
     await ctx.reply(`Ваш Telegram ID: ${ctx.chat?.id ?? id}\nУкажите его в TELEGRAM_ADMIN_CHAT_ID и BOT_ADMIN_IDS.`);
+  });
+  // Channel post composer (admins from BOT_ADMIN_IDS only).
+  bot.command("post", async (ctx) => handlers.startPost(toCtx(ctx as GrammyCtx)));
+  bot.command("cancel", async (ctx) => handlers.cancelPost(toCtx(ctx as GrammyCtx)));
+  bot.on("message:photo", async (ctx) => {
+    await handlers.handlePhoto(toCtx(ctx as GrammyCtx));
   });
   bot.on("callback_query:data", async (ctx) => {
     await handlers.handleCallback(toCtx(ctx as GrammyCtx), ctx.callbackQuery.data);

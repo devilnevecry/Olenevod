@@ -1,18 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { Store } from "@venison/core";
 import { BotHandlers, type BotContextLike } from "../src/handlers.js";
+import type { TgEntityLike } from "../src/postFormat.js";
 
 class FakeCtx implements BotContextLike {
   replies: Array<{ text: string; buttons?: unknown }> = [];
   photos: Array<{ caption: string; bytes: number }> = [];
   contactPrompts: string[] = [];
   answers: string[] = [];
+  formatted: Array<{ html: string; buttons?: unknown }> = [];
+  photoPreviews: Array<{ fileId: string; caption: string; buttons?: unknown }> = [];
+  published: Array<{ textHtml: string; photoFileId?: string; buttons?: unknown }> = [];
+  publishMessageId = 4242;
+  textEntities?: TgEntityLike[];
+  messageText = "";
+  photoFileId?: string;
   constructor(public fromId: number) {}
   async reply(text: string, buttons?: unknown) { this.replies.push({ text, buttons }); }
   async edit(text: string, buttons?: unknown) { this.replies.push({ text, buttons }); }
   async answerCallback(text = "") { this.answers.push(text); }
   async sendPhoto(photo: Buffer, caption: string) { this.photos.push({ caption, bytes: photo.length }); }
   async requestContact(prompt: string) { this.contactPrompts.push(prompt); }
+  async replyFormatted(html: string, buttons?: unknown) { this.formatted.push({ html, buttons }); }
+  async sendPhotoById(fileId: string, captionHtml: string, buttons?: unknown) { this.photoPreviews.push({ fileId, caption: captionHtml, buttons }); }
+  async publishPost(post: { textHtml: string; photoFileId?: string; buttons?: unknown }) {
+    this.published.push(post);
+    return this.publishMessageId;
+  }
   lastText() { return this.replies[this.replies.length - 1]?.text ?? ""; }
 }
 
@@ -186,5 +200,105 @@ describe("bot shopping flow", () => {
     const ctx = new FakeCtx(5);
     await handlers.showStaff(ctx);
     expect(ctx.answers).toContain("Только для персонала");
+  });
+});
+
+describe("channel post composer (/post, staff only)", () => {
+  const ADMIN = 6460171489;
+
+  it("admin composes a formatted post without photo, with a link button, and publishes", async () => {
+    const { handlers } = setup([ADMIN]);
+    const ctx = new FakeCtx(ADMIN);
+    await handlers.startPost(ctx);
+    expect(ctx.lastText()).toContain("Шаг 1");
+    ctx.textEntities = [{ type: "bold", offset: 0, length: 6 }];
+    await handlers.handleText(ctx, "Жирный пост");
+    expect(ctx.lastText()).toContain("Текст принят");
+    await handlers.handleCallback(ctx, "post:skipphoto");
+    expect(ctx.lastText()).toContain("Шаг кнопок");
+    await handlers.handleText(ctx, "Купить | https://olenevod.ru");
+    // Preview carries the preserved formatting.
+    const preview = ctx.formatted.at(-1);
+    expect(preview?.html).toContain("<b>Жирный</b> пост");
+    expect(JSON.stringify(preview?.buttons)).toContain("https://olenevod.ru");
+    await handlers.handleCallback(ctx, "post:publish");
+    expect(ctx.published).toHaveLength(1);
+    expect(ctx.published[0].textHtml).toContain("<b>Жирный</b> пост");
+    expect(ctx.published[0].photoFileId).toBeUndefined();
+    expect(ctx.published[0].buttons).toEqual([[{ text: "Купить", url: "https://olenevod.ru" }]]);
+    expect(ctx.answers).toContain("Опубликовано (4242)");
+    expect(ctx.lastText()).toContain("сообщение № 4242");
+    // Draft cleared: a second publish tap does nothing.
+    await handlers.handleCallback(ctx, "post:publish");
+    expect(ctx.published).toHaveLength(1);
+  });
+
+  it("photo with caption sets both, preview goes through sendPhotoById", async () => {
+    const { handlers } = setup([ADMIN]);
+    const ctx = new FakeCtx(ADMIN);
+    await handlers.startPost(ctx);
+    ctx.photoFileId = "tg-file-1";
+    ctx.messageText = "Фото пост";
+    ctx.textEntities = [{ type: "italic", offset: 0, length: 4 }];
+    await handlers.handlePhoto(ctx);
+    expect(ctx.lastText()).toContain("Шаг кнопок");
+    await handlers.handleText(ctx, "-");
+    expect(ctx.photoPreviews).toHaveLength(1);
+    expect(ctx.photoPreviews[0].fileId).toBe("tg-file-1");
+    expect(ctx.photoPreviews[0].caption).toContain("<i>Фото</i> пост");
+    await handlers.handleCallback(ctx, "post:publish");
+    expect(ctx.published[0].photoFileId).toBe("tg-file-1");
+    expect(ctx.published[0].textHtml).toContain("<i>Фото</i>");
+  });
+
+  it("photo first, then text, then publish without buttons", async () => {
+    const { handlers } = setup([ADMIN]);
+    const ctx = new FakeCtx(ADMIN);
+    await handlers.startPost(ctx);
+    ctx.photoFileId = "tg-file-2";
+    ctx.messageText = "";
+    await handlers.handlePhoto(ctx);
+    expect(ctx.lastText()).toContain("Фото прикреплено");
+    await handlers.handleText(ctx, "Обычный текст");
+    expect(ctx.lastText()).toContain("Шаг кнопок");
+    await handlers.handleCallback(ctx, "post:nobtns");
+    expect(ctx.photoPreviews).toHaveLength(1);
+    await handlers.handleCallback(ctx, "post:publish");
+    expect(ctx.published).toHaveLength(1);
+  });
+
+  it("invalid button lines are rejected and the draft survives", async () => {
+    const { handlers } = setup([ADMIN]);
+    const ctx = new FakeCtx(ADMIN);
+    await handlers.startPost(ctx);
+    await handlers.handleText(ctx, "Текст");
+    await handlers.handleCallback(ctx, "post:skipphoto");
+    await handlers.handleText(ctx, "Плохая ссылка | ftp://nope");
+    expect(ctx.lastText()).toContain("Не получилось разобрать кнопки");
+    expect(ctx.published).toHaveLength(0);
+    await handlers.handleText(ctx, "Хорошая | https://olenevod.ru");
+    await handlers.handleCallback(ctx, "post:publish");
+    expect(ctx.published).toHaveLength(1);
+  });
+
+  it("/cancel drops the draft; a later text goes to the support relay", async () => {
+    const { handlers, notified } = setup([ADMIN]);
+    const ctx = new FakeCtx(ADMIN);
+    await handlers.startPost(ctx);
+    await handlers.cancelPost(ctx);
+    expect(ctx.lastText()).toContain("отменено");
+    await handlers.handleText(ctx, "привет");
+    expect(notified.some((m) => m.includes("привет"))).toBe(true);
+    expect(ctx.published).toHaveLength(0);
+  });
+
+  it("non-admin cannot start or publish a post", async () => {
+    const { handlers } = setup([ADMIN]);
+    const ctx = new FakeCtx(42);
+    await handlers.startPost(ctx);
+    expect(ctx.lastText()).toContain("только администратору");
+    await handlers.handleCallback(ctx, "post:publish");
+    expect(ctx.answers).toContain("Только для персонала");
+    expect(ctx.published).toHaveLength(0);
   });
 });
