@@ -205,3 +205,23 @@ $ npm run e2e         # 15 passed (9.7s)
 - API-оверселл: `qty=99` при наличии 2 → `409`, сообщение «Фарш нежный: запрошено 99 шт., в наличии максимум 2 шт.», резерв не создаётся.
 - Postgres (изолированный контейнер, порт 55432 — на хосте 5432 занят нативным PG): `prisma db push` OK, `npm run seed` → `Seed complete: 21 products`; SQL-проверка: products=21, variants=26, pickup_points=6 (active=3), Setting inn=`1103011461`, staff=2.
 - Telegram: sharp сгенерировал PNG карточки товара (18 626 байт) и баннера категории (24 365 байт); отправка через Bot API уперлась в `400 Bad Request: chat not found` — админ ещё не жал Start в `@olenevodVRK_bot`. В боте доставка фото покрыта тестами с фейковым транспортом (10 тестов бота зелёные), живая доставка заработает после Start.
+
+## Прод-подготовка 16.12.2026 — Telegram-канал/бот, README, скрины
+
+- Канал `@olenevod_shop` и бот `@olenevod_shop_bot` оформлены через Bot API: описания (сайт olenevod.ru + бот), аватар бота (формат `InputProfilePhoto` JSON+`attach://`), аватар и описание канала, один закрепляемый пост-знакомство (старые посты удалены; закреп — после включения боту права «Закрепление сообщений», `pinMessage` пока `404`).
+- Бот: админ-композер `/post` (`BOT_ADMIN_IDS=6460171489` локально в `.env`): текст с сохранением форматирования (сущности Telegram → HTML), необязательные фото (в т.ч. фото+подпись одним сообщением) и кнопки-ссылки, предпросмотр, публикация в канал, `/cancel`. Фикс: подпись фото не теряется при публикации (регрессия покрыта тестом `buildChannelPost`).
+- README: ссылки на сайт/канал/бота/ВК, пилотный режим и `DATA_FILE`, `/post` в описании бота, ссылка на `docs/telegram/POSTS.md`.
+- Скрины `docs/screenshots` перегенерированы из свежей прод-сборки (2x); изменились 4 из 8 файлов.
+
+```
+$ npm run lint        # exit 0 (web eslint)
+$ npm run typecheck   # web + bot + worker OK
+$ npm test            # Test Files 11 passed, Tests 71 passed
+$ npm run build       # OK (все воркспейсы, маршруты incl. 167 городов)
+$ npm run e2e         # 16 passed (17.5s) против прод :3100
+$ npm run screenshots # 8 файлов, SCREENSHOTS DONE
+$ docker compose config --quiet   # exit 0
+$ curl :3100/api/health, :3000/api/health   # оба 200 {"ok":true,"service":"web"}
+CI run по коммиту — см. GitHub Actions (docs/readme + скрины; презентация не трогалась).
+```
+- Известные ручные шаги перед публичным продом (не код): реальные телефон/email в `/admin` (сейчас placeholder), смена `ADMIN_PASSWORD`/`SESSION_SECRET`, VPS в РФ + домен + HTTPS, уведомление РКН, юр. проверка `/offer /privacy /consent /delivery`, ключи ЮKassa при онлайн-оплате, собственные фото вместо стоковых.
